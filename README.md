@@ -20,6 +20,7 @@ Complete apps with their own window.
 | Tool | What it does | Needs |
 |---|---|---|
 | **BLV ReaLobby** | A project launcher that replaces REAPER's "Choose project" window: search and filter all your projects, see each song's details, bounces, backups, time worked and unused audio, and open, rename, move or archive songs. Opens when REAPER starts. | REAPER 7.74+, ReaImGui |
+| **BLV Calculator** | Converts musical notes to milliseconds and Hz, compares vocal delays, and calculates tempo-synced reverb settings. | ReaImGui 0.10+ |
 
 ## Quick scripts
 
