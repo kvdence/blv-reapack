@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<index version="1" name="BLV" commit="fcfc39ed679e15e34976da22d8b8e1407c317a19">
+<index version="1" name="BLV" commit="c1456c4ff971e40c0736ed3c648691b39ff8f77e">
   <metadata>
     <description>{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}}\f0\pard
 BLV scripts for REAPER. All rights reserved, free to use.\par
@@ -538,6 +538,24 @@ Tidies the plug-in names in the FX chain you are looking at: drops prefixes such
         <changelog>First release.</changelog>
         <source platform="darwin" main="main" hash="1220b482cd78aacf489f586f943cd7795b2b9d8e5bbdea5a4e44436efa26353f23e8">https://github.com/kvdence/blv-reapack/raw/04b43619255af79d22e65452782bf09c73957dbc/Scripts/Editing/BLV_Clean%20up%20FX%20names%20in%20focused%20chain.lua</source>
         <source platform="windows" main="main" hash="1220b482cd78aacf489f586f943cd7795b2b9d8e5bbdea5a4e44436efa26353f23e8">https://github.com/kvdence/blv-reapack/raw/04b43619255af79d22e65452782bf09c73957dbc/Scripts/Editing/BLV_Clean%20up%20FX%20names%20in%20focused%20chain.lua</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="BLV Calculator">
+    <reapack name="BLV Calculator.lua" type="script" desc="BLV Calculator">
+      <metadata>
+        <description>{\rtf1\ansi BLV Calculator converts note lengths and pitch to Hz, calculates delay times and reverb settings, and follows the project tempo. Requires ReaImGui 0.10 or newer.}</description>
+      </metadata>
+      <version name="0.4.2" author="BLV" time="2026-11-28T05:22:59Z">
+        <changelog>First public release. Compact, high-contrast checkboxes and responsive tables for floating and docked windows.</changelog>
+        <source platform="darwin" hash="1220947d7186a70bc0863ad4429b1a2564f3deff74e2cdfb00367fb14ba56a31555a" main="main">https://github.com/kvdence/blv-reapack/raw/c1456c4ff971e40c0736ed3c648691b39ff8f77e/Mixing/BLV%20Calculator/BLV%20Calculator.lua</source>
+        <source platform="darwin" hash="12200a844fb96c6afeb7753d8a3d21fcb5907d2820557334769de01e91b0d8318465" file="fxtime/timing.lua">https://github.com/kvdence/blv-reapack/raw/c1456c4ff971e40c0736ed3c648691b39ff8f77e/Mixing/BLV%20Calculator/fxtime/timing.lua</source>
+        <source platform="darwin" hash="122097b2247e3a7b2a883f5275316b29d613079c5e4f69c12d9c2c171a1de2046988" file="fxtime/theme.lua">https://github.com/kvdence/blv-reapack/raw/c1456c4ff971e40c0736ed3c648691b39ff8f77e/Mixing/BLV%20Calculator/fxtime/theme.lua</source>
+        <source platform="darwin" hash="1220b333d2512f4495ad44c709423f04634f2e043b31d83d32cbc717e765308f87d9" file="fxtime/grain.png">https://github.com/kvdence/blv-reapack/raw/c1456c4ff971e40c0736ed3c648691b39ff8f77e/Mixing/BLV%20Calculator/fxtime/grain.png</source>
+        <source platform="windows" hash="1220947d7186a70bc0863ad4429b1a2564f3deff74e2cdfb00367fb14ba56a31555a" main="main">https://github.com/kvdence/blv-reapack/raw/c1456c4ff971e40c0736ed3c648691b39ff8f77e/Mixing/BLV%20Calculator/BLV%20Calculator.lua</source>
+        <source platform="windows" hash="12200a844fb96c6afeb7753d8a3d21fcb5907d2820557334769de01e91b0d8318465" file="fxtime/timing.lua">https://github.com/kvdence/blv-reapack/raw/c1456c4ff971e40c0736ed3c648691b39ff8f77e/Mixing/BLV%20Calculator/fxtime/timing.lua</source>
+        <source platform="windows" hash="122097b2247e3a7b2a883f5275316b29d613079c5e4f69c12d9c2c171a1de2046988" file="fxtime/theme.lua">https://github.com/kvdence/blv-reapack/raw/c1456c4ff971e40c0736ed3c648691b39ff8f77e/Mixing/BLV%20Calculator/fxtime/theme.lua</source>
+        <source platform="windows" hash="1220b333d2512f4495ad44c709423f04634f2e043b31d83d32cbc717e765308f87d9" file="fxtime/grain.png">https://github.com/kvdence/blv-reapack/raw/c1456c4ff971e40c0736ed3c648691b39ff8f77e/Mixing/BLV%20Calculator/fxtime/grain.png</source>
       </version>
     </reapack>
   </category>
