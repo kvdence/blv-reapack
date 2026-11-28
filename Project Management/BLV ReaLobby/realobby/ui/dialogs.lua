@@ -20,7 +20,7 @@ local cleanup = require("realobby.cleanup")
 local M = {}
 
 local POPUP = "##realobby_dialog"
-local WIDTH = { open_confirm = 460, confirm = 640, settings = 720, first_run = 600, new_from_template = 600, cleanup = 640 }
+local WIDTH = { about = 290, open_confirm = 460, confirm = 640, settings = 720, first_run = 600, new_from_template = 600, cleanup = 640 }
 local DEFAULT_W = 560
 
 local SCAN_BUDGET = 0.012    -- seconds of the clean-up dialog's check per frame
@@ -46,7 +46,7 @@ end
 
 -- kind: "notes" or "fields" (title and author).
 function M.edit_fields(state, song, kind)
-  open(state, kind == "notes" and "edit_notes" or "edit_fields", { song = song })
+  open(state, kind == "notes" and "edit_notes" or "edit_fields", { song = song, artist_only = kind == "artist" })
 end
 
 function M.new_from_template(state) open(state, "new_from_template") end
@@ -572,20 +572,27 @@ local function fields_body(ctx, state, args)
   local song = args.song
   local info = song.info or {}
   if d.title == nil then d.title, d.author = info.title or "", info.author or "" end
-  heading(ctx, "Title and author: " .. song_base(song))
+  heading(ctx, (args.artist_only and "Add artist · " or "Title and artist · ") .. song_base(song))
   box(ctx, "Saved into the project's Project Settings (" .. format.file_name(song.newest)
     .. "). A backup is made first.", "faint")
-  section(ctx, "Title")
-  if ImGui.IsWindowAppearing(ctx) then ImGui.SetKeyboardFocusHere(ctx) end
-  local _, t = field(ctx, "##title", song_base(song), d.title, 0)
-  d.title = t
-  section(ctx, "Author")
+  if not args.artist_only then
+    section(ctx, "Title")
+    if ImGui.IsWindowAppearing(ctx) then ImGui.SetKeyboardFocusHere(ctx) end
+    local _, t = field(ctx, "##title", song_base(song), d.title, 0)
+    d.title = t
+  end
+  section(ctx, "Artist")
+  if args.artist_only and ImGui.IsWindowAppearing(ctx) then ImGui.SetKeyboardFocusHere(ctx) end
   local _, a = field(ctx, "##author", "Artist", d.author, 0)
   d.author = a
   error_box(ctx, d.error)
-  local hit = buttons(ctx, { { "Cancel", false }, { "Save", true } })
+  local hit = buttons(ctx, { { "Cancel", false }, { "Save", true, args.artist_only and not d.author:find("%S") } })
   if hit == 1 then close(state)
-  elseif hit == 2 then save_fields(state, song, { title = d.title, author = d.author }) end
+  elseif hit == 2 then
+    local fields = { author = d.author:match("^%s*(.-)%s*$") }
+    if not args.artist_only then fields.title = d.title end
+    save_fields(state, song, fields)
+  end
 end
 
 -- New from template ------------------------------------------------------------
@@ -600,53 +607,58 @@ local function new_body(ctx, state)
   if d.name == nil then d.name = "" end
   if d.folder == nil then d.folder = (state.data.scan_folders or {})[1] or "" end
   heading(ctx, "New from template")
-  if #list == 0 then
-    box(ctx, "No project templates in REAPER's ProjectTemplates folder.", "faint")
-    error_box(ctx, d.error)
-    local hit = buttons(ctx, { { "Cancel", false }, { "Empty project", true } })
-    if hit == 1 then close(state)
-    elseif hit == 2 then
-      local ok, msg = A.new_project(state.env, { empty = true })
-      if ok then close(state) else d.error = msg end
-    end
-    return
-  end
   section(ctx, "Template")
   local row_h = ImGui.GetTextLineHeightWithSpacing(ctx) + 4
-  local h = math.min(#list, 6) * row_h + 12
-  ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, theme.colors.tile)
-  ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, 6, 6)
-  ImGui.PushStyleVar(ctx, ImGui.StyleVar_ChildRounding, 9)
-  local visible = ImGui.BeginChild(ctx, "##templates", avail_w(ctx), h, ImGui.ChildFlags_AlwaysUseWindowPadding)
-  ImGui.PopStyleVar(ctx, 2)
-  ImGui.PopStyleColor(ctx)
+  local template_h = row_h + 6
+  local h = math.min(#list + 1, 6) * (template_h + 4) + 12
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 4, 4)
+  local visible = ImGui.BeginChild(ctx, "##templates", avail_w(ctx), h)
   if visible then
-    for i, p in ipairs(list) do
-      if ImGui.Selectable(ctx, template_name(p) .. "##t" .. i, d.template == p) then d.template = p end
-      if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, p) end
+    local function choice(label, path)
+      ImGui.PushStyleColor(ctx, ImGui.Col_Button, d.template == path and theme.colors.selected or theme.colors.tile)
+      ImGui.PushStyleColor(ctx, ImGui.Col_Text, d.template == path and theme.colors.teal or theme.colors.ink)
+      ImGui.PushStyleVar(ctx, ImGui.StyleVar_ButtonTextAlign, 0, 0.5)
+      if ImGui.Button(ctx, label, avail_w(ctx), template_h) then d.template, d.error = path, nil end
+      ImGui.PopStyleVar(ctx)
+      ImGui.PopStyleColor(ctx, 2)
+      if path and ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, path) end
     end
+    choice("REAPER default", false)
+    for i, path in ipairs(list) do choice(template_name(path) .. "##template" .. i, path) end
     ImGui.EndChild(ctx)
   end
-  section(ctx, "Song name")
-  if ImGui.IsWindowAppearing(ctx) then ImGui.SetKeyboardFocusHere(ctx) end
-  local _, n = field(ctx, "##newname", "Song name", d.name, 0)
-  d.name = n
-  section(ctx, "Folder")
-  d.folder = folder_field(ctx, state, "##newfolder", d.folder)
-  local name = d.name:gsub("^%s+", ""):gsub("%s+$", "")
-  local folder = d.folder:gsub("^%s+", ""):gsub("%s+$", "")
-  if name ~= "" and folder ~= "" and state.P then
-    local dir = state.P.join(folder, name)
-    box(ctx, "Makes " .. state.P.join(dir, name .. ".RPP") .. " from " .. template_name(d.template)
-      .. " and opens it.", "faint")
+  ImGui.PopStyleVar(ctx)
+  local save_now = d.template and d.save_now
+  if save_now then
+    section(ctx, "Song name")
+    local _, name = field(ctx, "##newname", "Song name", d.name, 0)
+    d.name = name
+    section(ctx, "Folder")
+    d.folder = folder_field(ctx, state, "##newfolder", d.folder)
+    if d.name:find("%S") and d.folder:find("%S") then
+      box(ctx, state.P.join(state.P.join(d.folder, d.name), d.name .. ".RPP"), "faint")
+    end
   end
   error_box(ctx, d.error)
-  local hit = buttons(ctx, { { "Cancel", false }, { "Create and open", true, name == "" or not d.template } })
-  if hit == 1 then close(state)
-  elseif hit == 2 then
-    local ok, msg = A.new_project(state.env, { template = d.template, name = d.name, folder = d.folder })
-    if ok then close(state) else d.error = msg end
+  local choices
+  if save_now then
+    choices = { { "Back", false }, { "Save and open", true, not d.name:find("%S") or not d.folder:find("%S") } }
+  else
+    choices = { { "Cancel", false } }
+    if d.template then choices[#choices + 1] = { "Save a named copy…", false } end
+    choices[#choices + 1] = { "Start without saving", true }
   end
+  local hit = buttons(ctx, choices)
+  if not hit then return end
+  local label = choices[hit][1]
+  if label == "Cancel" then close(state); return end
+  if label == "Back" then d.save_now, d.error = false, nil; return end
+  if label == "Save a named copy…" then d.save_now = true; return end
+  local opts = { template = d.template, unsaved = true }
+  if save_now then opts = { template = d.template, name = d.name, folder = d.folder }
+  elseif not d.template then opts = { default_template = true } end
+  local ok, msg = A.new_project(state.env, opts)
+  if ok then close(state) else d.error = msg end
 end
 
 -- Settings and first run --------------------------------------------------------
@@ -696,7 +708,7 @@ local function statuses(ctx, state)
   local env, data = state.env, state.data
   d.sbuf = d.sbuf or {}
   local list = data.statuses
-  local arrow_w = ImGui.GetFrameHeight(ctx)
+  local move_w = button_w(ctx, "Up") + button_w(ctx, "Down")
   local rw = button_w(ctx, "Remove")
   local rename, action
   for i, name in ipairs(list) do
@@ -706,16 +718,16 @@ local function statuses(ctx, state)
     ImGui.DrawList_AddCircleFilled(ImGui.GetWindowDrawList(ctx), x + 6, y + fh / 2, 4,
       theme.status_color(name, list, data.status_builtin))
     ImGui.SetCursorScreenPos(ctx, x + 18, y)
-    local _, v = field(ctx, "##name", name, d.sbuf[i] or name, 2 * (arrow_w + 6) + rw + 8)
+    local _, v = field(ctx, "##name", name, d.sbuf[i] or name, move_w + rw + 20)
     d.sbuf[i] = v
     if ImGui.IsItemDeactivatedAfterEdit(ctx) then rename = { name, v } end
     ImGui.SameLine(ctx, 0, 6)
     ImGui.BeginDisabled(ctx, i == 1)
-    if ImGui.ArrowButton(ctx, "##up", ImGui.Dir_Up) then action = { "move", i, -1 } end
+    if button(ctx, "Up", false) then action = { "move", i, -1 } end
     ImGui.EndDisabled(ctx)
     ImGui.SameLine(ctx, 0, 6)
     ImGui.BeginDisabled(ctx, i == #list)
-    if ImGui.ArrowButton(ctx, "##down", ImGui.Dir_Down) then action = { "move", i, 1 } end
+    if button(ctx, "Down", false) then action = { "move", i, 1 } end
     ImGui.EndDisabled(ctx)
     ImGui.SameLine(ctx, 0, 8)
     if button(ctx, "Remove", false) then action = { "ask_remove", name } end
@@ -1057,7 +1069,44 @@ local function first_run_body(ctx, state)
   end
 end
 
+local function about_body(ctx, state)
+  ImGui.Image(ctx, theme.icon, 48, 48)
+  ImGui.SameLine(ctx)
+  ImGui.BeginGroup(ctx)
+  heading(ctx, "BLV ReaLobby")
+  ImGui.TextColored(ctx, theme.colors.nav, "Version " .. state.version)
+  ImGui.EndGroup(ctx)
+  ImGui.Spacing(ctx)
+  ImGui.Text(ctx, "Made by Johnathon Patterson")
+  if buttons(ctx, { { "Close", false } }) then close(state) end
+end
+
 local BODIES = {
+  about = about_body,
+  set_status = function(ctx, state, args)
+    local song = args.song
+    heading(ctx, "Set status")
+    local function choice(label, value)
+      if button(ctx, label, song.status == value) then
+        A.set_status(state.env, song, value)
+        close(state)
+        return true
+      end
+    end
+    for i, name in ipairs(state.data.statuses) do
+      ImGui.PushID(ctx, i)
+      local chosen = choice(name, name)
+      ImGui.PopID(ctx)
+      if chosen then return end
+    end
+    if choice("No status", nil) then return end
+    if buttons(ctx, { { "Cancel", false } }) then close(state) end
+  end,
+  project_error = function(ctx, state, args)
+    heading(ctx, "Could not start project")
+    error_box(ctx, args.message)
+    if buttons(ctx, { { "Close", false } }) then close(state) end
+  end,
   confirm = confirm_body, rename = rename_body, move = move_body, edit_notes = notes_body,
   edit_fields = fields_body, new_from_template = new_body, settings = settings_body, first_run = first_run_body,
   cleanup = cleanup_body, open_confirm = open_confirm_body,
@@ -1121,23 +1170,13 @@ function M.row_menu(ctx, state, song)
   if ImGui.MenuItem(ctx, "Open in new tab") and state.open then state.open(song, { new_tab = true }) end
   ImGui.Separator(ctx)
   if ImGui.MenuItem(ctx, song.pinned and "Unpin" or "Pin") then A.toggle_pin(env, song) end
-  if ImGui.BeginMenu(ctx, "Status") then
-    local dl = ImGui.GetWindowDrawList(ctx)
-    local function item(label, value, color)
-      if ImGui.MenuItem(ctx, "      " .. label, nil, song.status == value) then A.set_status(env, song, value) end
-      local x, y = ImGui.GetItemRectMin(ctx)
-      local _, h = ImGui.GetItemRectSize(ctx)
-      ImGui.DrawList_AddCircleFilled(dl, x + 8, y + h / 2, 4, color)
-    end
-    for _, s in ipairs(data.statuses or {}) do
-      item(s, s, theme.status_color(s, data.statuses, data.status_builtin))
-    end
-    item("None", nil, theme.colors.sub)
-    ImGui.EndMenu(ctx)
+  if button(ctx, "Set status…", false) then
+    ImGui.CloseCurrentPopup(ctx)
+    open(state, "set_status", { song = song })
   end
   ImGui.Separator(ctx)
   if ImGui.MenuItem(ctx, "Edit notes…") then M.edit_fields(state, song, "notes") end
-  if ImGui.MenuItem(ctx, "Edit title and author…") then M.edit_fields(state, song, "fields") end
+  if ImGui.MenuItem(ctx, "Edit title and artist…") then M.edit_fields(state, song, "fields") end
   ImGui.Separator(ctx)
   if ImGui.MenuItem(ctx, "Rename…") then open(state, "rename", { song = song }) end
   if ImGui.MenuItem(ctx, "Move…") then open(state, "move", { song = song }) end

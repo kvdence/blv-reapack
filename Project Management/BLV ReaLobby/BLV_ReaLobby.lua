@@ -1,6 +1,6 @@
 -- @description BLV ReaLobby
 -- @author BLV
--- @version 0.1.4
+-- @version 0.1.6
 -- @about A project launcher for REAPER. Requires REAPER 7.74 or newer and ReaImGui. macOS and Windows.
 --   Copyright (c) 2026 BLV. All rights reserved. Free to use. You may not copy, modify, repackage or redistribute this software.
 -- @provides
@@ -8,6 +8,7 @@
 --   [nomain] realobby/*.lua
 --   [nomain] realobby/ui/*.lua
 --   [nomain] realobby/assets/grain.png
+--   [nomain] realobby/assets/realobby-icon.png
 --
 -- Entry script: loads ReaImGui and the modules, then runs the window with
 -- reaper.defer. The startup hook runs this file with dofile, so the script's
@@ -203,7 +204,7 @@ local cache_path = P.join(data_dir, "cache.dat")
 local cached = store.read(cache_path)
 local L = library.new({ P = P, recent = recent, normalize = B.normalize, data = data, read = rpp.read, budget = 8,
   clock = reaper.time_precise,
-  cache = type(cached) == "table" and cached.version == 1 and type(cached.entries) == "table" and cached.entries or nil })
+  cache = type(cached) == "table" and cached.version == 2 and type(cached.entries) == "table" and cached.entries or nil })
 -- REAPER's list of installed plug-ins is read a little per frame (the loop):
 -- until it is complete no plug-in is called missing.
 local fx_scan = B.installed_fx_scan()
@@ -226,7 +227,7 @@ local state = {
   fx_offline = data.fx_offline_default == true or (data.fx_offline_default == nil and data.fx_offline == true),
   online_after = data.fx_online_after == true,
   new_tab = data.open_new_tab == true,
-  ignore_default = data.ignore_default == true,
+
   online_note = nil,      -- "Bringing FX online: n of m" while a pass runs
   online_warning = nil,   -- the last pass never finished (shown over the song list)
   -- Not saved: for the panes (Tasks 12-13).
@@ -276,6 +277,12 @@ state.env = {
 function state.confirm_open(song, override) dialogs.open_confirm(state, song, override) end
 
 -- The unused-audio clean-up for a song (the details' tile, the song menu).
+function state.add_artist(song) dialogs.edit_fields(state, song, "artist") end
+function state.blank_project()
+  local ok, err = actions.new_project(state.env, { empty = true })
+  if not ok then state.dialog, state.dialog_args = "project_error", { message = err } end
+end
+
 function state.cleanup(song) dialogs.cleanup(state, song) end
 
 -- The first run: shown until its Done is pressed (data.first_run_done).
@@ -439,7 +446,6 @@ local function sync()
   set("fx_online_after", state.online_after)
   set("open_new_tab", state.new_tab)
   set("fx_offline", nil)   -- 0.1.0's name, replaced by fx_offline_default
-  set("ignore_default", state.ignore_default)
   if data.sort.column ~= state.sort.column or data.sort.descending ~= state.sort.descending then
     data.sort = { column = state.sort.column, descending = state.sort.descending }
     changed = true
@@ -485,6 +491,15 @@ end
 local ctx = ImGui.CreateContext("BLV ReaLobby")
 theme.init(ImGui, ctx, P.join(P.join(P.join(here, "realobby"), "assets"), "grain.png"))
 
+local header = assert(io.open(source, "r"))
+for line in header:lines() do
+  state.version = line:match("^%-%- @version%s+(%S+)")
+  if state.version then break end
+end
+header:close()
+theme.icon = ImGui.CreateImage(P.join(here, "realobby/assets/realobby-icon.png"))
+ImGui.Attach(ctx, theme.icon)
+
 -- Saves whatever is still unsaved; runs when the window closes and when
 -- REAPER stops the script (once).
 local closed = false
@@ -495,7 +510,7 @@ local function close()
   saver_:flush()
   -- Keep what this run read for the next start (only after a full walk).
   if not state.scanning then
-    pcall(store.save, cache_path, { version = 1, entries = L:cache_table() })
+    pcall(store.save, cache_path, { version = 2, entries = L:cache_table() })
   end
   single:release()
   pcall(B.sweep)

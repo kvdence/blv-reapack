@@ -23,6 +23,7 @@
 -- notice, open(song, override, path), use_template(row, kind), view, clock (seconds).
 local theme = require("realobby.ui.theme")
 local draw = require("realobby.ui.draw")
+local search = require("realobby.search")
 local format = require("realobby.ui.format")
 local bounces = require("realobby.bounces")
 local backups = require("realobby.backups")
@@ -483,6 +484,11 @@ local function song_panel(ctx, dl, state, song, x, y0, w, h)
   local sub = format.file_name(song.newest) .. " · " .. format.size(song.size)
   if (song.display_author or "") ~= "" then sub = song.display_author .. " · " .. sub end
   y = y + heading(ctx, dl, x, y, w, song.display_title or "", sub) + GAP
+  if search.no_artist(song) then
+    theme.ImGui.SetCursorScreenPos(ctx, x, y)
+    if button(ctx, "Add artist…", false) then state.add_artist(song) end
+    y = y + button_h(ctx) + GAP
+  end
   -- Ruling R28: a song inside an _Archive folder.
   if song.archived then y = y + note_row(ctx, dl, x, y, w, "Archived", c.warn) + GAP end
   if song.cloud_only then y = y + note_row(ctx, dl, x, y, w, M.CLOUD_NOTE, c.faint) + GAP end

@@ -103,13 +103,11 @@ function D.tile(dl, x, y, w, h, radius)
   ImGui.DrawList_AddRect(dl, x + 0.5, y + 0.5, x + w - 0.5, y + h - 0.5, theme.colors.line, radius or 10, 0, 1)
 end
 
--- A small arrow for the sorted column header, pointing down when descending.
-function D.sort_arrow(dl, x, cy, color, descending)
-  local ImGui = theme.ImGui
-  if descending then
-    ImGui.DrawList_AddTriangleFilled(dl, x, cy - 2, x + 7, cy - 2, x + 3.5, cy + 2.5, color)
-  else
-    ImGui.DrawList_AddTriangleFilled(dl, x, cy + 2, x + 7, cy + 2, x + 3.5, cy - 2.5, color)
+-- Three strokes show the active sort order beside the column label.
+function D.sort_order(dl, x, cy, color, descending)
+  for i = 0, 2 do
+    local width = descending and (9 - 3 * i) or (3 + 3 * i)
+    theme.ImGui.DrawList_AddLine(dl, x, cy - 3 + i * 3, x + width, cy - 3 + i * 3, color, 1.5)
   end
 end
 

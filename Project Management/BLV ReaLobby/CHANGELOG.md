@@ -1,5 +1,17 @@
 # BLV ReaLobby changelog
 
+## 0.1.6 (2026-11-28)
+
+- The sidebar stays fixed in both directions. Use Wider or Narrower to change its width and click a section to expand it. Long artist and status lists have Back and Next buttons. Library shortcuts and Hidden stay visible.
+- Includes the new blank-project and unsaved-template actions, missing-artist filter, clearer song list and ReaLobby icon from the 0.1.5 preview.
+
+## 0.1.5
+
+- Start a blank project in a new tab, or open a template and save it later. Song name and artist are optional.
+- Find songs with missing artist metadata under Artists → No artist. Add an artist directly from the details pane.
+- Clear a search in place. Narrow windows keep more room for song and artist names. Hover over a shortened name to read it in full.
+- Click the studio-door icon or ReaLobby name to see the version and creator credit. Template and status actions use labeled buttons.
+
 ## 0.1.4 (2026-11-15)
 
 Fixes the moments where ReaLobby made REAPER stand still.

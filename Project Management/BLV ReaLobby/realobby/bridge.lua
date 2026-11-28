@@ -695,7 +695,25 @@ function B.online_progress_set(s) reaper.SetExtState("BLV_ReaLobby", "online", s
 function B.online_progress_get() return reaper.GetExtState("BLV_ReaLobby", "online") end
 
 function B.new_empty(ignore_default)
+  local before = reaper.EnumProjects(-1)
   reaper.Main_OnCommand(ignore_default and B.ACTION_NEW_TAB_IGNORE_DEFAULT or B.ACTION_NEW_TAB, 0)
+  if before == reaper.EnumProjects(-1) then return false, "no new tab" end
+  return true
+end
+
+-- Open the template in a fresh tab and leave its first save to the user.
+function B.start_template(path)
+  if not reaper.file_exists(path) then return false, "missing template" end
+  local before = reaper.EnumProjects(-1)
+  local ok, err = B.new_empty(true)
+  if not ok then return false, err end
+  local tab = reaper.EnumProjects(-1)
+  local changes = reaper.GetProjectStateChangeCount(tab)
+  reaper.Main_openProject(B.TEMPLATE_PREFIX .. path)
+  if current_file() ~= "" or reaper.GetProjectStateChangeCount(0) == changes then
+    close_empty_tab(tab, before)
+    return false, "not opened"
+  end
   return true
 end
 

@@ -82,7 +82,7 @@ end
 -- Hidden and archived songs only count towards hidden. Artists fold case and accents the
 -- way the artist view does; most songs first, then by name.
 function M.counts(songs, statuses)
-  local c = { all = 0, recent = 0, pinned = 0, hidden = 0, status = {}, artists = {} }
+  local c = { all = 0, recent = 0, pinned = 0, hidden = 0, no_artist = 0, status = {}, artists = {} }
   for _, name in ipairs(statuses or {}) do c.status[name] = 0 end
   local by_artist = {}
   for _, s in ipairs(songs) do
@@ -103,6 +103,8 @@ function M.counts(songs, statuses)
           c.artists[#c.artists + 1] = e
         end
         e.count = e.count + 1
+      elseif search.no_artist(s) then
+        c.no_artist = c.no_artist + 1
       end
     end
   end
