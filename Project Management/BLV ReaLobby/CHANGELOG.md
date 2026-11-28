@@ -1,5 +1,11 @@
 # BLV ReaLobby changelog
 
+## 0.1.7 (2026-11-28)
+
+- Clearer, easier-to-read sidebar: `Status`, `Artists` and `Templates` can all stay open at once and scroll smoothly in one vertical list between `Library` and `Hidden`, with no horizontal scrolling and no `Back` / `Next` paging. Drag the sidebar's right border to resize it (double-click to reset).
+- Roomier song details on the right: only the song heading and bottom `Open` buttons stay fixed, giving `Latest bounces`, `Backups`, `Versions` and `Notes` one full-height scroll area with collapsible headings so `Backups` is never squeezed into a small strip.
+- Full-window readability pass: recessed search box with focus highlight, higher-contrast labels and scrollbars, visible hover states across rows, chips, templates and folder browsers, cleaner `Set status` and `About` dialogs, and remembered open/closed sections and sidebar width.
+
 ## 0.1.6 (2026-11-28)
 
 - The sidebar stays fixed in both directions. Use Wider or Narrower to change its width and click a section to expand it. Long artist and status lists have Back and Next buttons. Library shortcuts and Hidden stay visible.

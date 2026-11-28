@@ -1,14 +1,22 @@
--- The left column: Library (Recent, Pinned, All projects), Status (one row
--- per status), Artists (one row per author), Templates (Project, Track) and
--- Hidden at the bottom, each with its count. Clicking a row sets state.view.
+-- The left column: pinned Library (Recent, Pinned, All projects) at the top,
+-- independently collapsible Status, Artists and Templates sections in a single
+-- vertical scroll region in the middle, and Hidden pinned at the bottom.
+-- Clicking a row sets state.view; clicking a section header toggles that section.
 local theme = require("realobby.ui.theme")
 local draw = require("realobby.ui.draw")
 local rows = require("realobby.ui.rows")
 
 local M = {}
 
-local ROW_H = 29
-local ROW_GAP = 2
+M.SECTIONS = { "Status", "Artists", "Templates" }
+M.ROW_H = 28
+M.ROW_GAP = 2
+M.ROW_STEP = M.ROW_H + M.ROW_GAP
+M.SECTION_H = 26
+M.HEADER_CHILD_GAP = 4
+M.SECTION_CLOSED_GAP = 6
+M.SECTION_OPEN_GAP = 12
+M.CHILD_INDENT = 12
 
 local memo = {}
 
@@ -22,148 +30,289 @@ local function counts(songs, statuses)
   return memo.counts
 end
 
-local SECTION_H, SECTION_GAP = 26, 4
-local PAGER_H = 24
-local ROW_STEP = ROW_H + ROW_GAP
-
--- Reserve one line for paging only when the list cannot fit in full.
-function M.page_range(total, height, requested)
-  local capacity = math.max(1, math.floor(height / ROW_STEP))
-  if total > capacity then capacity = math.max(1, math.floor((height - PAGER_H - 4) / ROW_STEP)) end
-  local pages = math.max(1, math.ceil(total / capacity))
-  local page = math.min(math.max(requested or 1, 1), pages)
-  return (page - 1) * capacity + 1, math.min(page * capacity, total), page, pages
-end
-
-local function section_button(ctx, state, label, expanded, w)
-  local I, c = theme.ImGui, theme.colors
-  I.Dummy(ctx, 0, SECTION_GAP)
-  I.PushStyleVar(ctx, I.StyleVar_ButtonTextAlign, 0, 0.5)
-  I.PushStyleColor(ctx, I.Col_Button, expanded and c.selected or c.tile)
-  if I.Button(ctx, label, w, SECTION_H) then
-    if expanded then state.sidebar_group = false else state.sidebar_group = label end
+function M.ensure_open(state, saved)
+  if type(state.sidebar_open) ~= "table" then
+    local open = { Status = true, Artists = true, Templates = true }
+    if type(saved) == "table" then
+      for _, k in ipairs(M.SECTIONS) do
+        if saved[k] == false then open[k] = false end
+      end
+    end
+    state.sidebar_open = open
+  else
+    for _, k in ipairs(M.SECTIONS) do
+      state.sidebar_open[k] = state.sidebar_open[k] ~= false
+    end
   end
-  I.PopStyleColor(ctx)
-  I.PopStyleVar(ctx)
-  local x, y = I.GetItemRectMax(ctx)
-  local mark = expanded and "−" or "+"
-  draw.text(I.GetWindowDrawList(ctx), "ui_bold", 14, x - 19, y - 21, c.nav, mark)
+  return state.sidebar_open
 end
 
-local function pager(ctx, state, group, page, pages, w)
-  local I = theme.ImGui
-  I.Dummy(ctx, 0, 4)
-  local x = I.GetCursorPosX(ctx)
-  local label = page .. " / " .. pages
-  local bw = 52
-  I.PushStyleVar(ctx, I.StyleVar_FramePadding, 3, 2)
-  I.BeginDisabled(ctx, page == 1)
-  if I.Button(ctx, "Back##page", bw, PAGER_H) then state.sidebar_pages[group] = page - 1 end
-  I.EndDisabled(ctx)
-  local left, top = I.GetItemRectMin(ctx)
-  local tw, th = draw.measure(ctx, "ui", theme.sizes.small, label)
-  if tw <= w - 2 * bw - 4 then
-    draw.text(I.GetWindowDrawList(ctx), "ui", theme.sizes.small, left + (w - tw) / 2,
-      top + (PAGER_H - th) / 2, theme.colors.nav, label)
+function M.toggle_section(state, name)
+  local open = M.ensure_open(state, state.data and state.data.sidebar_open)
+  open[name] = not open[name]
+  state.data_changed = true
+  return open[name]
+end
+
+function M.clamp_scroll(scroll_y, total_h, view_h)
+  local max_s = math.max(0, (total_h or 0) - (view_h or 0))
+  return math.min(math.max(scroll_y or 0, 0), max_s)
+end
+
+-- Pure vertical layout for the scrollable middle sections.
+function M.layout_sections(cnt, data, templates, open)
+  local statuses = (data and data.statuses) or {}
+  local builtin = data and data.status_builtin
+  local artists = (cnt and cnt.artists) or {}
+  local proj = (templates and templates.project) or {}
+  local trk = (templates and templates.track) or {}
+  local status_counts = (cnt and cnt.status) or {}
+
+  local status_rows = {}
+  if open.Status ~= false then
+    for i, name in ipairs(statuses) do
+      status_rows[i] = {
+        id = "##status" .. i,
+        label = name,
+        count = status_counts[name] or 0,
+        view = { group = "status", value = name },
+        dot = theme.status_color(name, statuses, builtin),
+      }
+    end
   end
-  I.SameLine(ctx, x + w - bw)
-  I.BeginDisabled(ctx, page == pages)
-  if I.Button(ctx, "Next##page", bw, PAGER_H) then state.sidebar_pages[group] = page + 1 end
-  I.EndDisabled(ctx)
-  I.PopStyleVar(ctx)
+
+  local artist_rows = {}
+  if open.Artists ~= false then
+    artist_rows[1] = {
+      id = "##no_artist",
+      label = "No artist",
+      count = (cnt and cnt.no_artist) or 0,
+      view = { group = "no_artist" },
+    }
+    for i, a in ipairs(artists) do
+      artist_rows[i + 1] = {
+        id = "##artist" .. i,
+        label = a.name,
+        count = a.count,
+        view = { group = "artist", value = a.name },
+      }
+    end
+  end
+
+  local template_rows = {}
+  if open.Templates ~= false then
+    template_rows[1] = {
+      id = "##tproject",
+      label = "Project",
+      count = #proj,
+      view = { group = "templates", value = "project" },
+    }
+    template_rows[2] = {
+      id = "##ttrack",
+      label = "Track",
+      count = #trk,
+      view = { group = "templates", value = "track" },
+    }
+  end
+
+  local secs = {
+    { key = "Status", label = "STATUS", badge = #statuses, expanded = open.Status ~= false, rows = status_rows },
+    { key = "Artists", label = "ARTISTS", badge = #artists, expanded = open.Artists ~= false, rows = artist_rows },
+    { key = "Templates", label = "TEMPLATES", badge = #proj + #trk, expanded = open.Templates ~= false, rows = template_rows },
+  }
+
+  local y = 2
+  for idx, sec in ipairs(secs) do
+    sec.y = y
+    y = y + M.SECTION_H
+    if sec.expanded and #sec.rows > 0 then
+      y = y + M.HEADER_CHILD_GAP
+      sec.rows_top = y
+      for ri, r in ipairs(sec.rows) do
+        r.y = y
+        y = y + M.ROW_H + (ri < #sec.rows and M.ROW_GAP or 0)
+      end
+      sec.rows_bottom = y
+      if idx < #secs then y = y + M.SECTION_OPEN_GAP end
+    else
+      sec.rows = {}
+      if idx < #secs then y = y + M.SECTION_CLOSED_GAP end
+    end
+  end
+  return secs, y + 2
 end
 
--- One row; dot is a status colour or nil.
-local function nav_row(ctx, dl, state, id, label, n, view, w, dot)
+local function section_contains_view(key, view)
+  local g = view and view.group
+  if key == "Status" then return g == "status" end
+  if key == "Artists" then return g == "artist" or g == "no_artist" end
+  if key == "Templates" then return g == "templates" end
+  return false
+end
+
+local function draw_chevron(dl, cx, cy, expanded, color)
+  local ImGui = theme.ImGui
+  if expanded then
+    ImGui.DrawList_AddLine(dl, cx - 3.5, cy - 1.5, cx, cy + 2, color, 1.5)
+    ImGui.DrawList_AddLine(dl, cx, cy + 2, cx + 3.5, cy - 1.5, color, 1.5)
+  else
+    ImGui.DrawList_AddLine(dl, cx - 1.5, cy - 3.5, cx + 2, cy, color, 1.5)
+    ImGui.DrawList_AddLine(dl, cx + 2, cy, cx - 1.5, cy + 3.5, color, 1.5)
+  end
+end
+
+local function draw_section_header(ctx, dl, state, sec, x, y, w)
   local ImGui, c = theme.ImGui, theme.colors
-  local x, y = ImGui.GetCursorScreenPos(ctx)
-  if ImGui.InvisibleButton(ctx, id, w, ROW_H) then
-    state.view = { group = view.group, value = view.value }
+  ImGui.SetCursorScreenPos(ctx, x, y)
+  if ImGui.InvisibleButton(ctx, "##sec_" .. sec.key, w, M.SECTION_H) then
+    M.toggle_section(state, sec.key)
   end
   local hovered = ImGui.IsItemHovered(ctx)
-  local on = rows.same_view(state.view, view)
-  local bg = on and c.selected or (hovered and c.row_hover) or c.nav_bg
-  ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + ROW_H, bg, 8)
-
-  local size = theme.sizes.body
-  local cy = y + ROW_H / 2
-  local tx = x + 8
-  if dot then
-    ImGui.DrawList_AddCircleFilled(dl, tx + 4, cy, 4, dot)
-    tx = tx + 16
+  if hovered then
+    ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand)
+    ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + M.SECTION_H, c.section_hover or c.row_hover, 6)
   end
-  local ns = tostring(n)
-  local nw, nh = draw.measure(ctx, "ui", theme.sizes.small, ns)
-  draw.text(dl, "ui", theme.sizes.small, x + w - 8 - nw, cy - nh / 2, c.count, ns)
-  local _, lh = draw.measure(ctx, "ui", size, label)
-  local fitted = draw.fit(ctx, "ui", size, label, x + w - 16 - nw - tx)
-  draw.text(dl, "ui", size, tx, cy - lh / 2, on and c.nav_on or c.nav, fitted)
-  if hovered and fitted ~= label then ImGui.SetTooltip(ctx, label) end
-  ImGui.Dummy(ctx, 0, ROW_GAP)
+
+  local fg = hovered and c.ink or ((sec.expanded and #sec.rows > 0) and (c.section_open or c.ink) or c.group)
+  local cy = y + M.SECTION_H / 2
+  draw_chevron(dl, x + 6, cy, sec.expanded and #sec.rows > 0, fg)
+
+  local lw, lh = draw.measure(ctx, "ui_bold", theme.sizes.group, sec.label)
+  local lx = x + 16
+  draw.text(dl, "ui_bold", theme.sizes.group, lx, cy - lh / 2, fg, sec.label)
+
+  if sec.expanded and #sec.rows > 0 then
+    local rx1, rx2 = lx + lw + 8, x + w - 4
+    if rx2 > rx1 + 8 then
+      local ly = math.floor(cy) + 0.5
+      ImGui.DrawList_AddLine(dl, rx1, ly, rx2, ly, c.line, 1)
+    end
+  else
+    local bs = tostring(sec.badge)
+    local bw, bh = draw.measure(ctx, "mono", theme.sizes.bounce_date, bs)
+    local has_active = section_contains_view(sec.key, state.view)
+    local bcol = has_active and c.teal or (sec.badge == 0 and (c.count_zero or c.count) or c.count)
+    if lx + lw + 8 < x + w - 8 - bw then
+      draw.text(dl, "mono", theme.sizes.bounce_date, x + w - 8 - bw, cy - bh / 2, bcol, bs)
+    end
+  end
+end
+
+local function draw_nav_row(ctx, dl, state, row, x, y, w)
+  local ImGui, c = theme.ImGui, theme.colors
+  ImGui.SetCursorScreenPos(ctx, x, y)
+  if ImGui.InvisibleButton(ctx, row.id, w, M.ROW_H) then
+    state.view = { group = row.view.group, value = row.view.value }
+  end
+  local hovered = ImGui.IsItemHovered(ctx)
+  if hovered then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand) end
+
+  local on = rows.same_view(state.view, row.view)
+  if on then
+    ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + M.ROW_H, c.nav_selected or c.selected, 7)
+    ImGui.DrawList_AddRectFilled(dl, x, y + 5, x + 3, y + M.ROW_H - 5, c.teal, 1.5)
+  elseif hovered then
+    ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + M.ROW_H, c.nav_hover or c.row_hover, 7)
+  end
+
+  local cy = y + M.ROW_H / 2
+  local tx = x + (on and 10 or 8)
+  if row.dot then
+    ImGui.DrawList_AddCircleFilled(dl, tx + 4, cy, 4, row.dot)
+    tx = tx + 15
+  end
+
+  local ns = tostring(row.count)
+  local cfont, csize = "mono", theme.sizes.bounce_date
+  local nw, nh = draw.measure(ctx, cfont, csize, ns)
+  local ncol = on and c.teal or (row.count == 0 and (c.count_zero or c.count) or c.count)
+  draw.text(dl, cfont, csize, x + w - 8 - nw, cy - nh / 2, ncol, ns)
+
+  local lfont = on and "ui_bold" or "ui"
+  local lsize = theme.sizes.body
+  local lcol = on and c.nav_on or (hovered and c.ink or c.nav)
+  local _, lh = draw.measure(ctx, lfont, lsize, row.label)
+  local max_lw = math.max(0, x + w - 14 - nw - tx)
+  local fitted = draw.fit(ctx, lfont, lsize, row.label, max_lw)
+  draw.text(dl, lfont, lsize, tx, cy - lh / 2, lcol, fitted)
+  if hovered and fitted ~= row.label then ImGui.SetTooltip(ctx, row.label) end
 end
 
 -- songs: every song, hidden ones included (L:songs({ include_hidden = true })).
 function M.draw(ctx, state, songs, data, w, h)
-  local ImGui = theme.ImGui
+  local ImGui, c = theme.ImGui, theme.colors
   local dl = ImGui.GetWindowDrawList(ctx)
   local available_w, available_h = ImGui.GetContentRegionAvail(ctx)
   w, h = math.min(w or available_w, available_w), math.min(h or available_h, available_h)
   local x, y = ImGui.GetCursorScreenPos(ctx)
-  local cnt = counts(songs, data.statuses)
+
+  local cnt = counts(songs, data and data.statuses)
   local templates = state.templates or { project = {}, track = {} }
-  if state.sidebar_group == nil then state.sidebar_group = "Artists" end
-  state.sidebar_pages = state.sidebar_pages or {}
-  local group = state.sidebar_group
+  local open = M.ensure_open(state, data and data.sidebar_open)
+
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 0, 0)
-  draw.text(dl, "ui_bold", theme.sizes.group, x + 8, y + 7, theme.colors.group, "LIBRARY")
-  ImGui.SetCursorScreenPos(ctx, x + w - 66, y)
-  ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 3, 2)
-  if ImGui.Button(ctx, state.wide_sidebar and "Narrower" or "Wider", 66, SECTION_H) then
-    state.wide_sidebar = not state.wide_sidebar
-  end
-  ImGui.PopStyleVar(ctx)
-  ImGui.SetCursorScreenPos(ctx, x, y + SECTION_H + SECTION_GAP)
-  nav_row(ctx, dl, state, "##recent", "Recent", cnt.recent, { group = "recent" }, w)
-  nav_row(ctx, dl, state, "##pinned", "Pinned", cnt.pinned, { group = "pinned" }, w)
-  nav_row(ctx, dl, state, "##all", "All projects", cnt.all, { group = "all" }, w)
 
-  -- Only one section expands. The Library rows, group buttons and Hidden
-  -- keep their space even when the user has hundreds of artists or statuses.
-  local group_step = SECTION_H + SECTION_GAP
-  local body_h = h - 4 * group_step - 4 * ROW_STEP - SECTION_GAP
-  section_button(ctx, state, "Status", group == "Status", w)
-  if group == "Status" then
-    local statuses = data.statuses or {}
-    local first, last, page, pages = M.page_range(#statuses, body_h, state.sidebar_pages.Status)
-    state.sidebar_pages.Status = page
-    for i = first, last do
-      local name = statuses[i]
-      nav_row(ctx, dl, state, "##status" .. i, name, cnt.status[name] or 0, { group = "status", value = name }, w,
-        theme.status_color(name, statuses, data.status_builtin))
+  -- Top pinned Library group.
+  draw.text(dl, "ui_bold", theme.sizes.group, x + 6, y + 3, c.group, "LIBRARY")
+  local ly = y + 22
+  draw_nav_row(ctx, dl, state, { id = "##recent", label = "Recent", count = cnt.recent, view = { group = "recent" } }, x, ly, w)
+  draw_nav_row(ctx, dl, state, { id = "##pinned", label = "Pinned", count = cnt.pinned, view = { group = "pinned" } }, x, ly + M.ROW_STEP, w)
+  draw_nav_row(ctx, dl, state, { id = "##all", label = "All projects", count = cnt.all, view = { group = "all" } }, x, ly + 2 * M.ROW_STEP, w)
+
+  local top_div_y = ly + 3 * M.ROW_STEP + 5.5
+  ImGui.DrawList_AddLine(dl, x + 2, top_div_y, x + w - 2, top_div_y, c.line, 1)
+
+  -- Bottom pinned Hidden row.
+  local hidden_y = y + h - M.ROW_H
+  local bot_div_y = hidden_y - 6.5
+  ImGui.DrawList_AddLine(dl, x + 2, bot_div_y, x + w - 2, bot_div_y, c.line, 1)
+
+  -- Scrollable middle stack for collapsible sections (vertical only, never horizontal).
+  local mid_y = math.floor(top_div_y + 6.5)
+  local mid_h = math.max(28, math.floor(bot_div_y - 6) - mid_y)
+  local secs, total_h = M.layout_sections(cnt, data, templates, open)
+  local scrolls = total_h > mid_h
+
+  ImGui.SetCursorScreenPos(ctx, x, mid_y)
+  ImGui.SetNextWindowContentSize(ctx, 0, total_h)
+  if ImGui.BeginChild(ctx, "##sidebar_sections", w, mid_h, ImGui.ChildFlags_None, ImGui.WindowFlags_NoBackground) then
+    local cdl = ImGui.GetWindowDrawList(ctx)
+    local cx, cy0 = ImGui.GetCursorScreenPos(ctx)
+    local cw = select(1, ImGui.GetContentRegionAvail(ctx))
+    local item_w = scrolls and math.max(1, cw - 3) or cw
+
+    local scroll = ImGui.GetScrollY(ctx)
+    local clamped = M.clamp_scroll(scroll, total_h, mid_h)
+    if clamped ~= scroll then
+      ImGui.SetScrollY(ctx, clamped)
+      scroll = clamped
     end
-    if pages > 1 then pager(ctx, state, group, page, pages, w) end
-  end
 
-  section_button(ctx, state, "Artists", group == "Artists", w)
-  if group == "Artists" then
-    nav_row(ctx, dl, state, "##no_artist", "No artist", cnt.no_artist, { group = "no_artist" }, w)
-    local first, last, page, pages = M.page_range(#cnt.artists, body_h - ROW_STEP, state.sidebar_pages.Artists)
-    state.sidebar_pages.Artists = page
-    for i = first, last do
-      local a = cnt.artists[i]
-      nav_row(ctx, dl, state, "##artist" .. i, a.name, a.count, { group = "artist", value = a.name }, w)
+    ImGui.Dummy(ctx, item_w, math.max(1, total_h))
+
+    local v_top = scroll - M.ROW_STEP
+    local v_bot = scroll + mid_h + M.ROW_STEP
+    for _, sec in ipairs(secs) do
+      if sec.expanded and #sec.rows > 0 then
+        ImGui.DrawList_AddLine(cdl, cx + 5.5, cy0 + sec.rows_top + 4, cx + 5.5, cy0 + sec.rows_bottom - 4,
+          c.guide or c.line, 1)
+      end
+      if sec.y + M.SECTION_H >= v_top and sec.y <= v_bot then
+        draw_section_header(ctx, cdl, state, sec, cx, cy0 + sec.y, item_w)
+      end
+      for _, r in ipairs(sec.rows) do
+        if r.y + M.ROW_H >= v_top and r.y <= v_bot then
+          draw_nav_row(ctx, cdl, state, r, cx + M.CHILD_INDENT, cy0 + r.y, math.max(1, item_w - M.CHILD_INDENT))
+        end
+      end
     end
-    if pages > 1 then pager(ctx, state, group, page, pages, w) end
+
+    ImGui.SetCursorScreenPos(ctx, cx, cy0)
+    ImGui.Dummy(ctx, item_w, math.max(1, total_h))
+    ImGui.EndChild(ctx)
   end
 
-  section_button(ctx, state, "Templates", group == "Templates", w)
-  if group == "Templates" then
-    nav_row(ctx, dl, state, "##tproject", "Project", #templates.project, { group = "templates", value = "project" }, w)
-    nav_row(ctx, dl, state, "##ttrack", "Track", #templates.track, { group = "templates", value = "track" }, w)
-  end
-
-  ImGui.SetCursorScreenPos(ctx, x, y + h - ROW_STEP)
-  nav_row(ctx, dl, state, "##hidden", "Hidden", cnt.hidden, { group = "hidden" }, w)
+  draw_nav_row(ctx, dl, state, { id = "##hidden", label = "Hidden", count = cnt.hidden, view = { group = "hidden" } }, x, hidden_y, w)
 
   ImGui.PopStyleVar(ctx)
 end

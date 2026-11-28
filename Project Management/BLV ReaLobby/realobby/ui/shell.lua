@@ -205,17 +205,25 @@ local function top_bar(ctx, state, x, y, w, appearing)
     kbd(ctx, dl, safe_x, cy, "⇧", "safe")
   end
 
-  -- Search field between the brand and the hints.
-  local mx = bx + L.brand_w
-  magnifier(dl, mx, cy, c.group)
-  local qx = mx + 16 + L.gap
-  local qw = math.max(80, (hints and open_x or set_x) - L.gap - qx)
-  theme.push_font(ctx, "ui", theme.sizes.query)
-  ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 2, 4)
+  -- Search field in a recessed glass pill between the brand and the hints.
+  local pill_x = bx + L.brand_w
+  local pill_w = math.max(120, (hints and open_x or set_x) - L.gap - pill_x)
+  local pill_h = 36
+  local pill_y = cy - pill_h / 2
+  ImGui.DrawList_AddRectFilled(dl, pill_x, pill_y, pill_x + pill_w, pill_y + pill_h, c.search_bg or c.tile, 10)
+  local sborder = state.search_active and (c.search_focus or c.teal) or (c.search_border or c.line)
+  ImGui.DrawList_AddRect(dl, pill_x + 0.5, pill_y + 0.5, pill_x + pill_w - 0.5, pill_y + pill_h - 0.5, sborder, 10, 0, 1)
+
+  magnifier(dl, pill_x + 11, cy, state.search_active and c.teal or c.group)
+  local qx = pill_x + 34
+  local has_query = (state.query or "") ~= ""
+  local clear_w = 26
+  local qw = math.max(60, pill_x + pill_w - 8 - qx - (has_query and clear_w or 0))
+  theme.push_font(ctx, "ui", 16)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 2, 5)
   local fh = ImGui.GetFrameHeight(ctx)
   ImGui.SetCursorScreenPos(ctx, qx, cy - fh / 2)
-  local clear_w = 26
-  ImGui.SetNextItemWidth(ctx, qw - ((state.query or "") ~= "" and clear_w or 0))
+  ImGui.SetNextItemWidth(ctx, qw)
   if appearing or state.focus_search then ImGui.SetKeyboardFocusHere(ctx); state.focus_search = false end
   -- Typing always searches: while the field is not being edited (after a
   -- click on a row, or Enter), typed characters and Backspace go into the
@@ -251,11 +259,21 @@ local function top_bar(ctx, state, x, y, w, appearing)
   end
 
   if (state.query or "") ~= "" then
-    ImGui.SetCursorScreenPos(ctx, qx + qw - clear_w, cy - 12)
-    if ImGui.Button(ctx, "×##Clear search", clear_w - 2, 24) then
+    local cx_btn, cy_btn = pill_x + pill_w - clear_w - 4, cy - 11
+    ImGui.SetCursorScreenPos(ctx, cx_btn, cy_btn)
+    local clear_clicked = ImGui.InvisibleButton(ctx, "##Clear search", 22, 22)
+    local chov = ImGui.IsItemHovered(ctx)
+    if chov then
+      ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand)
+      ImGui.DrawList_AddRectFilled(dl, cx_btn, cy_btn, cx_btn + 22, cy_btn + 22, c.row_hover, 6)
+      ImGui.SetTooltip(ctx, "Clear search")
+    end
+    local m, xcol = 7, chov and c.ink or c.sub
+    ImGui.DrawList_AddLine(dl, cx_btn + m, cy_btn + m, cx_btn + 22 - m, cy_btn + 22 - m, xcol, 1.5)
+    ImGui.DrawList_AddLine(dl, cx_btn + 22 - m, cy_btn + m, cx_btn + m, cy_btn + 22 - m, xcol, 1.5)
+    if clear_clicked then
       state.query, state.focus_search = "", true
     end
-    if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Clear search") end
   end
 
   -- Button.
@@ -277,6 +295,20 @@ end
 
 -- Columns ---------------------------------------------------------------------
 
+shell.MIN_SIDEBAR_W = 176
+shell.MAX_SIDEBAR_W = 320
+local MIN_TABLE_W = 380
+
+function shell.clamp_sidebar_width(width, window_w)
+  local L = theme.layout
+  local w = tonumber(width) or L.sidebar_w
+  local max_w = shell.MAX_SIDEBAR_W
+  if tonumber(window_w) then
+    max_w = math.min(max_w, math.max(shell.MIN_SIDEBAR_W, window_w - L.details_w - MIN_TABLE_W))
+  end
+  return math.floor(math.min(math.max(w, shell.MIN_SIDEBAR_W), max_w) + 0.5)
+end
+
 local function pane(ctx, id, fn, state, x, y, w, h, pad_x, pad_y, window_flags)
   ImGui.SetCursorScreenPos(ctx, x, y)
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, pad_x, pad_y)
@@ -297,14 +329,48 @@ end
 local function body(ctx, state, x, y, w, h)
   local L, c = theme.layout, theme.colors
   local dl = ImGui.GetWindowDrawList(ctx)
-  local sidebar_width = L.sidebar_w + (state.wide_sidebar and 80 or 0)
-  local sx = x + sidebar_width
+  local raw_w = state.sidebar_width or (state.data and state.data.sidebar_width)
+    or (state.wide_sidebar and (L.sidebar_w + 80)) or L.sidebar_w
+  state.sidebar_width = shell.clamp_sidebar_width(raw_w, w)
+  local sx = x + state.sidebar_width
   local dx = x + w - L.details_w
-  pane(ctx, "##sidebar", shell.panes.sidebar, state, x, y, sidebar_width, h, 10, 12,
+
+  -- Keep a 6 px parent-owned strip along the sidebar divider so neither child
+  -- pane blocks hover or drag on the resize handle.
+  local split_half = 6
+  pane(ctx, "##sidebar", shell.panes.sidebar, state, x + 3, y, state.sidebar_width - 3 - split_half, h, 7, 12,
     ImGui.WindowFlags_NoScrollbar | ImGui.WindowFlags_NoScrollWithMouse)
+
+  ImGui.SetCursorScreenPos(ctx, sx - split_half, y)
+  ImGui.SetNextItemAllowOverlap(ctx)
+  ImGui.InvisibleButton(ctx, "##sidebar_split", split_half + 1, h)
+  local split_hover = ImGui.IsItemHovered(ctx)
+  local split_active = ImGui.IsItemActive(ctx)
+  if split_hover or split_active then
+    local cur = rawget(ImGui, "MouseCursor_ResizeEW")
+    if cur then ImGui.SetMouseCursor(ctx, cur) end
+  end
+  if split_hover and ImGui.IsMouseDoubleClicked(ctx, ImGui.MouseButton_Left) then
+    if state.sidebar_width ~= L.sidebar_w then
+      state.sidebar_width = L.sidebar_w
+      state.data_changed = true
+    end
+  elseif split_active and ImGui.IsMouseDragging(ctx, ImGui.MouseButton_Left, 0) then
+    local mx = select(1, ImGui.GetMousePos(ctx))
+    local next_w = shell.clamp_sidebar_width(mx - x, w)
+    if next_w ~= state.sidebar_width then
+      state.sidebar_width = next_w
+      state.data_changed = true
+    end
+  elseif split_hover and ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_DelayNormal or 0) then
+    ImGui.SetTooltip(ctx, "Drag to resize · Double-click to reset")
+  end
+
+  sx = x + state.sidebar_width
   pane(ctx, "##table", shell.panes.table, state, sx, y, dx - sx, h, 0, 0)
   pane(ctx, "##details", shell.panes.details, state, dx, y, L.details_w, h, 16, 16)
-  ImGui.DrawList_AddLine(dl, sx - 0.5, y, sx - 0.5, y + h, c.line, 1)
+  local split_col = (split_active or split_hover) and (c.splitter_hover or c.control_border) or c.line
+  ImGui.DrawList_AddLine(dl, sx - 0.5, y, sx - 0.5, y + h, split_col, (split_active or split_hover) and 1.5 or 1)
   ImGui.DrawList_AddLine(dl, dx + 0.5, y, dx + 0.5, y + h, c.line, 1)
 end
 
@@ -322,9 +388,11 @@ local function checkbox(ctx, label, value)
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_FrameRounding, 3)
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_FrameBorderSize, 1)
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemInnerSpacing, 6, 4)
-  ImGui.PushStyleColor(ctx, ImGui.Col_Border, theme.colors.checkbox_border)
+  ImGui.PushStyleColor(ctx, ImGui.Col_Border, value and theme.colors.teal or theme.colors.checkbox_border)
+  ImGui.PushStyleColor(ctx, ImGui.Col_Text, value and theme.colors.ink or theme.colors.cell)
   local changed, v = ImGui.Checkbox(ctx, label, value and true or false)
-  ImGui.PopStyleColor(ctx)
+  if ImGui.IsItemHovered(ctx) then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand) end
+  ImGui.PopStyleColor(ctx, 2)
   ImGui.PopStyleVar(ctx, 4)
   return changed, v
 end

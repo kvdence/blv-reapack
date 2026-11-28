@@ -20,7 +20,7 @@ local cleanup = require("realobby.cleanup")
 local M = {}
 
 local POPUP = "##realobby_dialog"
-local WIDTH = { about = 290, open_confirm = 460, confirm = 640, settings = 720, first_run = 600, new_from_template = 600, cleanup = 640 }
+local WIDTH = { about = 320, set_status = 340, open_confirm = 460, confirm = 640, settings = 720, first_run = 600, new_from_template = 600, cleanup = 640 }
 local DEFAULT_W = 560
 
 local SCAN_BUDGET = 0.012    -- seconds of the clean-up dialog's check per frame
@@ -65,6 +65,11 @@ end
 
 local function avail_w(ctx)
   return (select(1, ImGui.GetContentRegionAvail(ctx)))
+end
+
+local function bordered_child_flags()
+  return (rawget(ImGui, "ChildFlags_Borders") or rawget(ImGui, "ChildFlags_Border") or 0)
+    | ImGui.ChildFlags_AlwaysUseWindowPadding
 end
 
 -- Text in a container, wrapped to the dialog's width. kind: nil (plain tile),
@@ -117,8 +122,10 @@ local function field(ctx, id, hint, value, reserve, flags)
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_FrameBorderSize, 1)
   ImGui.PushStyleColor(ctx, ImGui.Col_Border, theme.colors.control_border)
   ImGui.PushStyleColor(ctx, ImGui.Col_FrameBg, theme.colors.tile)
+  ImGui.PushStyleColor(ctx, ImGui.Col_FrameBgHovered, theme.colors.tile_hover or theme.colors.row_hover)
+  ImGui.PushStyleColor(ctx, ImGui.Col_FrameBgActive, theme.with_alpha(theme.colors.teal, 0.08))
   local changed, v = ImGui.InputTextWithHint(ctx, id, hint or "", value or "", flags or 0)
-  ImGui.PopStyleColor(ctx, 2)
+  ImGui.PopStyleColor(ctx, 4)
   ImGui.PopStyleVar(ctx)
   return changed, v
 end
@@ -164,10 +171,10 @@ local function chip(ctx, id, s, w, kind)
   local hovered = ImGui.IsItemHovered(ctx)
   local dl = ImGui.GetWindowDrawList(ctx)
   local bg = kind == "suggest" and theme.with_alpha(c.teal, hovered and 0.22 or 0.13)
-    or (hovered and c.row_hover or c.tile)
+    or (hovered and (c.tile_hover or c.row_hover) or c.tile)
   ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + h, bg, 8)
   ImGui.DrawList_AddRect(dl, x + 0.5, y + 0.5, x + w - 0.5, y + h - 0.5, c.line, 8, 0, 1)
-  draw.text_fit(ctx, dl, font, size, x + 10, y + 6, kind == "suggest" and c.teal or c.cell, s, w - 20)
+  draw.text_fit(ctx, dl, font, size, x + 10, y + 6, kind == "suggest" and c.teal or (hovered and c.ink or c.cell), s, w - 20)
   if hovered then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand) end
   return clicked, hovered
 end
@@ -242,9 +249,13 @@ local function browser(ctx, state, b)
   local _, lh = draw.measure(ctx, "ui", theme.sizes.small, "A")
   local rh = lh + 12
   local w = avail_w(ctx)
-  ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, 0, 0)
-  local visible = ImGui.BeginChild(ctx, "##folders", w, 200, ImGui.ChildFlags_None, ImGui.WindowFlags_NoBackground)
-  ImGui.PopStyleVar(ctx)
+  ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, theme.colors.bounce_bg)
+  ImGui.PushStyleColor(ctx, ImGui.Col_Border, theme.colors.line)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_ChildRounding, 9)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, 6, 6)
+  local visible = ImGui.BeginChild(ctx, "##folders", w, 206, bordered_child_flags())
+  ImGui.PopStyleVar(ctx, 2)
+  ImGui.PopStyleColor(ctx, 2)
   if visible then
     local dl = ImGui.GetWindowDrawList(ctx)
     local cw = select(1, ImGui.GetContentRegionAvail(ctx))
@@ -253,15 +264,23 @@ local function browser(ctx, state, b)
       local x, y = ImGui.GetCursorScreenPos(ctx)
       local click = ImGui.InvisibleButton(ctx, "##f" .. i, cw, rh)
       local hovered = ImGui.IsItemHovered(ctx)
+      if hovered then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand) end
       if click then b.sel = e.name end
       if hovered and ImGui.IsMouseDoubleClicked(ctx, ImGui.MouseButton_Left) then enter = e.name end
       local on = b.sel == e.name
-      ImGui.DrawList_AddRectFilled(dl, x, y, x + cw, y + rh, on and c.selected or (hovered and c.row_hover or c.bounce_bg), 7)
+      if on then
+        ImGui.DrawList_AddRectFilled(dl, x, y, x + cw, y + rh, c.nav_selected or c.selected, 7)
+        ImGui.DrawList_AddRectFilled(dl, x, y + 5, x + 3, y + rh - 5, c.teal, 1.5)
+      elseif hovered then
+        ImGui.DrawList_AddRectFilled(dl, x, y, x + cw, y + rh, c.row_hover, 7)
+      end
       local right = e.rpp == nil and "…" or (e.rpp == 0 and "no projects" or format.count(e.rpp, "project"))
-      local rw, rhh = draw.measure(ctx, "ui", theme.sizes.small, right)
-      draw.text(dl, "ui", theme.sizes.small, x + cw - 10 - rw, y + (rh - rhh) / 2,
+      local rfont = (e.rpp or 0) > 0 and "mono" or "ui"
+      local rw, rhh = draw.measure(ctx, rfont, theme.sizes.small, right)
+      draw.text(dl, rfont, theme.sizes.small, x + cw - 10 - rw, y + (rh - rhh) / 2,
         (e.rpp or 0) > 0 and c.teal or c.faint, right)
-      draw.text_fit(ctx, dl, "ui", theme.sizes.small, x + 10, y + 6, c.cell, e.name, cw - 30 - rw)
+      draw.text_fit(ctx, dl, on and "ui_bold" or "ui", theme.sizes.small, x + 10, y + 6,
+        on and c.nav_on or (hovered and c.ink or c.cell), e.name, cw - 30 - rw)
       ImGui.Dummy(ctx, 0, 0)
       ImGui.SetCursorScreenPos(ctx, x, y + rh + 2)
     end
@@ -438,19 +457,30 @@ local function cleanup_body(ctx, state, args)
         .. ") will move to the Trash.")
       section(ctx, "Unused audio")
       local _, lh = draw.measure(ctx, "mono", theme.sizes.mono, "A")
-      local rows_h = math.min(260, n * (lh + 6) + 8)
-      if ImGui.BeginChild(ctx, "##cleanup_files", avail_w(ctx), rows_h, ImGui.ChildFlags_None) then
+      local row_step = lh + 8
+      local rows_h = math.min(260, n * row_step + 12)
+      ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, theme.colors.bounce_bg)
+      ImGui.PushStyleColor(ctx, ImGui.Col_Border, theme.colors.line)
+      ImGui.PushStyleVar(ctx, ImGui.StyleVar_ChildRounding, 9)
+      ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, 6, 6)
+      local visible_cu = ImGui.BeginChild(ctx, "##cleanup_files", avail_w(ctx), rows_h, bordered_child_flags())
+      ImGui.PopStyleVar(ctx, 2)
+      ImGui.PopStyleColor(ctx, 2)
+      if visible_cu then
         local cdl = ImGui.GetWindowDrawList(ctx)
         for i, c in ipairs(res.files) do
           local cx, cy = ImGui.GetCursorScreenPos(ctx)
           local cw = avail_w(ctx)
+          if i % 2 == 0 and theme.colors.row_zebra then
+            ImGui.DrawList_AddRectFilled(cdl, cx, cy, cx + cw, cy + row_step, theme.colors.row_zebra, 5)
+          end
           local size = format.size(c.size)
           local sw = draw.measure(ctx, "mono", theme.sizes.mono, size)
-          draw.text_fit(ctx, cdl, "mono", theme.sizes.mono, cx + 4, cy + 3, theme.colors.cell,
-            cleanup.relative(res, c.path), cw - sw - 24)
-          draw.text(cdl, "mono", theme.sizes.mono, cx + cw - sw - 4, cy + 3, theme.colors.mono, size)
+          draw.text_fit(ctx, cdl, "mono", theme.sizes.mono, cx + 6, cy + 4, theme.colors.cell,
+            cleanup.relative(res, c.path), cw - sw - 26)
+          draw.text(cdl, "mono", theme.sizes.mono, cx + cw - sw - 6, cy + 4, theme.colors.mono, size)
           ImGui.PushID(ctx, i)
-          ImGui.Dummy(ctx, cw, lh + 6)
+          ImGui.Dummy(ctx, cw, row_step)
           if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, c.path) end
           ImGui.PopID(ctx)
         end
@@ -608,26 +638,42 @@ local function new_body(ctx, state)
   if d.folder == nil then d.folder = (state.data.scan_folders or {})[1] or "" end
   heading(ctx, "New from template")
   section(ctx, "Template")
-  local row_h = ImGui.GetTextLineHeightWithSpacing(ctx) + 4
-  local template_h = row_h + 6
-  local h = math.min(#list + 1, 6) * (template_h + 4) + 12
-  ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 4, 4)
-  local visible = ImGui.BeginChild(ctx, "##templates", avail_w(ctx), h)
+  local template_h = 30
+  local h = math.min(#list + 1, 6) * (template_h + 3) + 12
+  ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg, theme.colors.bounce_bg)
+  ImGui.PushStyleColor(ctx, ImGui.Col_Border, theme.colors.line)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_ChildRounding, 9)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, 6, 6)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing, 0, 3)
+  local visible = ImGui.BeginChild(ctx, "##templates", avail_w(ctx), h, bordered_child_flags())
+  ImGui.PopStyleVar(ctx, 3)
+  ImGui.PopStyleColor(ctx, 2)
   if visible then
-    local function choice(label, path)
-      ImGui.PushStyleColor(ctx, ImGui.Col_Button, d.template == path and theme.colors.selected or theme.colors.tile)
-      ImGui.PushStyleColor(ctx, ImGui.Col_Text, d.template == path and theme.colors.teal or theme.colors.ink)
-      ImGui.PushStyleVar(ctx, ImGui.StyleVar_ButtonTextAlign, 0, 0.5)
-      if ImGui.Button(ctx, label, avail_w(ctx), template_h) then d.template, d.error = path, nil end
-      ImGui.PopStyleVar(ctx)
-      ImGui.PopStyleColor(ctx, 2)
-      if path and ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, path) end
+    local c = theme.colors
+    local dl = ImGui.GetWindowDrawList(ctx)
+    local function choice(id, label, path)
+      local cw = avail_w(ctx)
+      local x, y = ImGui.GetCursorScreenPos(ctx)
+      if ImGui.InvisibleButton(ctx, id, cw, template_h) then d.template, d.error = path, nil end
+      local hov = ImGui.IsItemHovered(ctx)
+      if hov then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand) end
+      local on = d.template == path
+      if on then
+        ImGui.DrawList_AddRectFilled(dl, x, y, x + cw, y + template_h, c.nav_selected or c.selected, 7)
+        ImGui.DrawList_AddRectFilled(dl, x, y + 5, x + 3, y + template_h - 5, c.teal, 1.5)
+      elseif hov then
+        ImGui.DrawList_AddRectFilled(dl, x, y, x + cw, y + template_h, c.row_hover, 7)
+      end
+      local f = on and "ui_bold" or "ui"
+      local _, th = draw.measure(ctx, f, theme.sizes.body, label)
+      draw.text_fit(ctx, dl, f, theme.sizes.body, x + 11, y + (template_h - th) / 2,
+        on and c.nav_on or (hov and c.ink or c.cell), label, cw - 22)
+      if path and hov then ImGui.SetTooltip(ctx, path) end
     end
-    choice("REAPER default", false)
-    for i, path in ipairs(list) do choice(template_name(path) .. "##template" .. i, path) end
+    choice("##tpl_default", "REAPER default", false)
+    for i, path in ipairs(list) do choice("##template" .. i, template_name(path), path) end
     ImGui.EndChild(ctx)
   end
-  ImGui.PopStyleVar(ctx)
   local save_now = d.template and d.save_now
   if save_now then
     section(ctx, "Song name")
@@ -1070,36 +1116,68 @@ local function first_run_body(ctx, state)
 end
 
 local function about_body(ctx, state)
+  local c = theme.colors
+  local dl = ImGui.GetWindowDrawList(ctx)
+  local x, y = ImGui.GetCursorScreenPos(ctx)
   ImGui.Image(ctx, theme.icon, 48, 48)
-  ImGui.SameLine(ctx)
-  ImGui.BeginGroup(ctx)
-  heading(ctx, "BLV ReaLobby")
-  ImGui.TextColored(ctx, theme.colors.nav, "Version " .. state.version)
-  ImGui.EndGroup(ctx)
-  ImGui.Spacing(ctx)
-  ImGui.Text(ctx, "Made by Johnathon Patterson")
-  if buttons(ctx, { { "Close", false } }) then close(state) end
+  local tx = x + 60
+  draw.text(dl, "ui_bold", 17, tx, y + 4, c.ink, "BLV ReaLobby")
+  draw.text(dl, "mono", theme.sizes.small, tx, y + 27, c.teal, "Version " .. tostring(state.version or ""))
+  ImGui.SetCursorScreenPos(ctx, x, y + 60)
+  box(ctx, "Made by Johnathon Patterson", "faint")
+  if buttons(ctx, { { "Close", true } }) then close(state) end
 end
 
 local BODIES = {
   about = about_body,
   set_status = function(ctx, state, args)
     local song = args.song
+    local c = theme.colors
+    local dl = ImGui.GetWindowDrawList(ctx)
     heading(ctx, "Set status")
-    local function choice(label, value)
-      if button(ctx, label, song.status == value) then
+    box(ctx, song.display_title or format.file_name(song.newest), "faint")
+    ImGui.Dummy(ctx, 0, 2)
+    local statuses_list = state.data.statuses or {}
+    local function status_row(id, label, value, dot)
+      local w = avail_w(ctx)
+      local rh = 30
+      local x, y = ImGui.GetCursorScreenPos(ctx)
+      local clicked = ImGui.InvisibleButton(ctx, id, w, rh)
+      local hov = ImGui.IsItemHovered(ctx)
+      if hov then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand) end
+      local on = song.status == value
+      if on then
+        ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + rh, c.nav_selected or c.selected, 7)
+        ImGui.DrawList_AddRectFilled(dl, x, y + 5, x + 3, y + rh - 5, c.teal, 1.5)
+      elseif hov then
+        ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + rh, c.row_hover, 7)
+      else
+        ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + rh, c.bounce_bg, 7)
+      end
+      local cy = y + rh / 2
+      local tx = x + 12
+      if dot then
+        ImGui.DrawList_AddCircleFilled(dl, tx + 4, cy, 4, dot)
+        tx = tx + 16
+      end
+      local f = on and "ui_bold" or "ui"
+      local _, th = draw.measure(ctx, f, theme.sizes.body, label)
+      draw.text_fit(ctx, dl, f, theme.sizes.body, tx, cy - th / 2,
+        on and c.nav_on or (hov and c.ink or c.cell), label, w - (tx - x) - 12)
+      ImGui.Dummy(ctx, 0, 0)
+      if clicked then
         A.set_status(state.env, song, value)
         close(state)
         return true
       end
+      return false
     end
-    for i, name in ipairs(state.data.statuses) do
-      ImGui.PushID(ctx, i)
-      local chosen = choice(name, name)
-      ImGui.PopID(ctx)
-      if chosen then return end
+    for i, name in ipairs(statuses_list) do
+      if status_row("##st_opt_" .. i, name, name, theme.status_color(name, statuses_list, state.data.status_builtin)) then
+        return
+      end
     end
-    if choice("No status", nil) then return end
+    if status_row("##st_opt_none", "No status", nil, nil) then return end
     if buttons(ctx, { { "Cancel", false } }) then close(state) end
   end,
   project_error = function(ctx, state, args)
@@ -1170,8 +1248,7 @@ function M.row_menu(ctx, state, song)
   if ImGui.MenuItem(ctx, "Open in new tab") and state.open then state.open(song, { new_tab = true }) end
   ImGui.Separator(ctx)
   if ImGui.MenuItem(ctx, song.pinned and "Unpin" or "Pin") then A.toggle_pin(env, song) end
-  if button(ctx, "Set status…", false) then
-    ImGui.CloseCurrentPopup(ctx)
+  if ImGui.MenuItem(ctx, "Set status…") then
     open(state, "set_status", { song = song })
   end
   ImGui.Separator(ctx)

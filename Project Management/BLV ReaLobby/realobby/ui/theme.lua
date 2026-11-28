@@ -38,38 +38,51 @@ theme.colors = {
   mixing = 0xF2A541FF,
   done = 0x6FDC8CFF,
   warn = 0xF2C14EFF,
-  ink = 0xE8E9ECFF,         -- body text
-  sub = 0x9A9EA8FF,         -- secondary text, neutral status
-  query = 0xF2F4F6FF,       -- search text
-  group = 0xA2A9B3FF,       -- group labels, table headers
-  nav = 0xC9CCD2FF,         -- sidebar rows
-  count = 0x9AA2ADFF,       -- sidebar counts
-  cell = 0xD6D9DEFF,        -- table cells
-  mono = 0xABB2BCFF,        -- numbers, dates, footer text
-  kbd = 0x9AA1ABFF,         -- key hints
+  ink = 0xEEF0F3FF,         -- body text
+  sub = 0xA6ACB6FF,         -- secondary text, neutral status
+  query = 0xF4F6F8FF,       -- search text
+  group = 0xABB3BEFF,       -- group labels, table headers
+  nav = 0xCFD3DAFF,         -- sidebar rows
+  count = 0xA2AAB6FF,       -- sidebar counts
+  cell = 0xDCE0E6FF,        -- table cells
+  mono = 0xB3BAC4FF,        -- numbers, dates, footer text
+  kbd = 0xA6AEBAFF,         -- key hints
   button_text = 0x0B1514FF, -- text on the teal button
-  button2_text = 0xDFE2E6FF,
-  line = white(0.07),       -- column and bar dividers
-  row_line = white(0.045),
-  border = white(0.10),     -- window edge
-  highlight = white(0.07),  -- 1 px top highlight
-  control_border = white(0.14),
-  checkbox_border = white(0.46),
+  button2_text = 0xE3E6ECFF,
+  line = white(0.085),      -- column and bar dividers
+  row_line = white(0.055),
+  row_zebra = white(0.016), -- subtle alternating table row tint
+  header_bg = white(0.022), -- subtle table header surface
+  search_bg = white(0.042), -- top bar search field container
+  search_border = white(0.11),
+  search_focus = theme.with_alpha(teal, 0.48),
+  border = white(0.11),     -- window edge
+  highlight = white(0.075), -- 1 px top highlight
+  control_border = white(0.16),
+  checkbox_border = white(0.48),
   tile = white(0.045),
-  selected = theme.with_alpha(teal, 0.12),
-  warn_bg = theme.with_alpha(0xF2C14EFF, 0.09),
-  warn_border = theme.with_alpha(0xF2C14EFF, 0.28),
-  popup = 0x16181CF8,
-  meta = 0x9AA1ABFF,        -- details: author, file name, summary line
+  tile_hover = white(0.085),
+  selected = theme.with_alpha(teal, 0.13),
+  warn_bg = theme.with_alpha(0xF2C14EFF, 0.10),
+  warn_border = theme.with_alpha(0xF2C14EFF, 0.32),
+  popup = 0x16181DF8,
+  meta = 0xA8B0BCFF,        -- details: author, file name, summary line
   nav_on = 0xFFFFFFFF,      -- the selected sidebar row
-  row_hover = white(0.03),
-  nav_bg = white(0.025),    -- sidebar rows sit on a faint container
-  bounce_bg = white(0.03),
-  faint = 0x9AA2ADFF,       -- not downloaded, notes placeholder
+  row_hover = white(0.068),
+  nav_bg = white(0.025),    -- legacy faint container token
+  nav_hover = white(0.062), -- hovered sidebar row
+  nav_selected = theme.with_alpha(teal, 0.15),
+  section_open = 0xCBD2DCFF,-- open collapsible heading
+  section_hover = white(0.048),
+  count_zero = white(0.30), -- muted 0 count in the sidebar
+  guide = white(0.095),     -- vertical guide line under an open sidebar group
+  splitter_hover = theme.with_alpha(teal, 0.48),
+  bounce_bg = white(0.032),
+  faint = 0x9FA7B3FF,       -- not downloaded, notes placeholder
 }
 
 theme.layout = {
-  sidebar_w = 190, details_w = 290, top_h = 62, foot_h = 38,
+  sidebar_w = 190, details_w = 308, top_h = 62, foot_h = 38,
   pad_x = 18, gap = 12, brand_w = 160,
   min_w = 980, min_h = 560, default_w = 1180, default_h = 680,
 }
@@ -230,9 +243,9 @@ function theme.push(ctx)
   col(ctx, "Col_NavCursor", theme.with_alpha(teal, 0.6))
   col(ctx, "Col_Separator", c.line)
   col(ctx, "Col_ScrollbarBg", 0)
-  col(ctx, "Col_ScrollbarGrab", white(0.10))
-  col(ctx, "Col_ScrollbarGrabHovered", white(0.16))
-  col(ctx, "Col_ScrollbarGrabActive", white(0.22))
+  col(ctx, "Col_ScrollbarGrab", white(0.16))
+  col(ctx, "Col_ScrollbarGrabHovered", white(0.26))
+  col(ctx, "Col_ScrollbarGrabActive", theme.with_alpha(teal, 0.55))
   col(ctx, "Col_ResizeGrip", 0)
   col(ctx, "Col_ResizeGripHovered", theme.with_alpha(teal, 0.35))
   col(ctx, "Col_ResizeGripActive", theme.with_alpha(teal, 0.6))

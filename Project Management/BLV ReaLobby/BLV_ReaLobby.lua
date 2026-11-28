@@ -1,6 +1,6 @@
 -- @description BLV ReaLobby
 -- @author BLV
--- @version 0.1.6
+-- @version 0.1.7
 -- @about A project launcher for REAPER. Requires REAPER 7.74 or newer and ReaImGui. macOS and Windows.
 --   Copyright (c) 2026 BLV. All rights reserved. Free to use. You may not copy, modify, repackage or redistribute this software.
 -- @provides
@@ -222,6 +222,9 @@ local state = {
   selected_key = nil,
   sort = { column = sort_column, descending = data.sort.descending == true },
   opacity = data.opacity,
+  sidebar_width = type(data.sidebar_width) == "number" and data.sidebar_width or nil,
+  sidebar_open = sidebar.ensure_open({}, data.sidebar_open),
+  details_open = details.ensure_open({}, data.details_open),
   dialog = nil,
   -- The footer's opening choices. data.fx_offline is 0.1.0's name for the first.
   fx_offline = data.fx_offline_default == true or (data.fx_offline_default == nil and data.fx_offline == true),
@@ -446,6 +449,38 @@ local function sync()
   set("fx_online_after", state.online_after)
   set("open_new_tab", state.new_tab)
   set("fx_offline", nil)   -- 0.1.0's name, replaced by fx_offline_default
+  if type(state.sidebar_width) == "number" then set("sidebar_width", state.sidebar_width) end
+  if type(state.sidebar_open) == "table" then
+    local cur = data.sidebar_open
+    for _, k in ipairs(sidebar.SECTIONS) do
+      local v = state.sidebar_open[k] ~= false
+      if type(cur) ~= "table" or cur[k] ~= v then
+        data.sidebar_open = {
+          Status = state.sidebar_open.Status ~= false,
+          Artists = state.sidebar_open.Artists ~= false,
+          Templates = state.sidebar_open.Templates ~= false,
+        }
+        changed = true
+        break
+      end
+    end
+  end
+  if type(state.details_open) == "table" then
+    local cur = data.details_open
+    for _, k in ipairs(details.SECTIONS) do
+      local v = state.details_open[k] ~= false
+      if type(cur) ~= "table" or cur[k] ~= v then
+        data.details_open = {
+          Bounces = state.details_open.Bounces ~= false,
+          Backups = state.details_open.Backups ~= false,
+          Versions = state.details_open.Versions ~= false,
+          Notes = state.details_open.Notes ~= false,
+        }
+        changed = true
+        break
+      end
+    end
+  end
   if data.sort.column ~= state.sort.column or data.sort.descending ~= state.sort.descending then
     data.sort = { column = state.sort.column, descending = state.sort.descending }
     changed = true

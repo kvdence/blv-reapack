@@ -66,20 +66,25 @@ end
 local function header(ctx, dl, state, cols, pos, x, y, w, sortable)
   local ImGui, c, T = theme.ImGui, theme.colors, theme.table
   local size = theme.sizes.group
+  if c.header_bg then
+    ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + T.header_h, c.header_bg)
+  end
   for i, col in ipairs(cols) do
     local cx, cw = x + pos[i].x, pos[i].w
     local sorted = sortable and state.sort.column == col.id
+    local hovered = false
     if sortable then
       ImGui.SetCursorScreenPos(ctx, cx, y)
       if ImGui.InvisibleButton(ctx, "##h_" .. col.id, math.max(1, cw), T.header_h) then
         state.sort = rows_mod.click_sort(state.sort, col.id)
       end
-      if ImGui.IsItemHovered(ctx) then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand) end
+      hovered = ImGui.IsItemHovered(ctx)
+      if hovered then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand) end
     end
     local label = col.label:upper()
     local lw, lh = draw.measure(ctx, "ui_bold", size, label)
     local ty = y + (T.header_h - lh) / 2
-    local color = sorted and c.teal or c.group
+    local color = sorted and c.teal or (hovered and c.ink or c.group)
     draw.text_fit(ctx, dl, "ui_bold", size, cx + T.pad_x, ty, color, label, cw - 2 * T.pad_x)
     if sorted then
       draw.sort_order(dl, cx + T.pad_x + lw + 5, y + T.header_h / 2, color, state.sort.descending)
@@ -88,14 +93,16 @@ local function header(ctx, dl, state, cols, pos, x, y, w, sortable)
   ImGui.DrawList_AddLine(dl, x, y + T.header_h - 0.5, x + w, y + T.header_h - 0.5, c.line, 1)
 end
 
-local function draw_row(ctx, dl, state, cols, pos, r, x, y, w, selected, hovered, templates, now)
+local function draw_row(ctx, dl, state, cols, pos, r, x, y, w, selected, hovered, templates, now, row_idx)
   local ImGui, c, T = theme.ImGui, theme.colors, theme.table
   local h = T.row_h
   if selected then
-    ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + h, c.selected)
+    ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + h, c.nav_selected or c.selected)
     ImGui.DrawList_AddRectFilled(dl, x, y, x + 3, y + h, c.teal)
   elseif hovered then
     ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + h, c.row_hover)
+  elseif row_idx and row_idx % 2 == 0 and c.row_zebra then
+    ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + h, c.row_zebra)
   end
   ImGui.DrawList_AddLine(dl, x, y + h - 0.5, x + w, y + h - 0.5, c.row_line, 1)
   local cy = y + h / 2
@@ -128,7 +135,8 @@ local function draw_row(ctx, dl, state, cols, pos, r, x, y, w, selected, hovered
         end
       end
       local fitted = draw.fit(ctx, font, size, s, tw)
-      draw.text(dl, font, size, cx, cy - th / 2, col.id == "title" and c.ink or color, fitted)
+      local fg = (col.id == "title" or col.id == "name") and (selected and c.nav_on or c.ink) or color
+      draw.text(dl, font, size, cx, cy - th / 2, fg, fitted)
       if hovered and fitted ~= s and ImGui.IsMouseHoveringRect(ctx, cx, y, cx + cw, y + h) then
         ImGui.SetTooltip(ctx, s)
       end
@@ -247,6 +255,7 @@ function M.draw(ctx, state, list, w, h)
         state.selected_key = r.key
       end
       local hovered = ImGui.IsItemHovered(ctx)
+      if hovered then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand) end
       -- Right-click selects the song and opens its menu.
       if not templates and ImGui.IsItemClicked(ctx, ImGui.MouseButton_Right) then
         state.selected_key = r.key
@@ -257,7 +266,7 @@ function M.draw(ctx, state, list, w, h)
         state.selected_key = r.key
         activate(ctx, state, r, templates, true)
       end
-      draw_row(ctx, rdl, state, cols, pos, r, rx, top, rw, r.key == state.selected_key, hovered, templates, now)
+      draw_row(ctx, rdl, state, cols, pos, r, rx, top, rw, r.key == state.selected_key, hovered, templates, now, i)
     end
     -- The song menu, drawn every frame while it is open (its row may have
     -- scrolled out of view).
