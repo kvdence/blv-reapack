@@ -120,6 +120,7 @@ function M.empty_message(c)
   if v.group == "pinned" then return "No pinned songs." end
   if v.group == "hidden" then return "No hidden songs." end
   if v.group == "status" then return "No songs marked " .. tostring(v.value) .. "." end
+  if v.group == "no_artist" then return "No songs with missing artist metadata." end
   if v.group == "artist" then return "No songs by " .. tostring(v.value) .. "." end
   if v.group == "templates" then
     if v.value == "track" then return "No track templates in REAPER's TrackTemplates folder." end

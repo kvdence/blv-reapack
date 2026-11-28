@@ -613,8 +613,13 @@ end
 -- opts = { empty = true } or { template, name, folder }. On success the
 -- window closes (ruling R25).
 function A.new_project(env, opts)
-  if opts.empty then
-    local ok, err = env.B.new_empty(env.state.ignore_default)
+  if opts.empty or opts.default_template or opts.unsaved then
+    local ok, err
+    if opts.unsaved then
+      ok, err = env.B.start_template(opts.template)
+    else
+      ok, err = env.B.new_empty(opts.empty == true)
+    end
     if not ok then return false, "Could not make the project: " .. tostring(err) end
     env.state.close_requested = true
     return true

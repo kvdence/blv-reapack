@@ -13,7 +13,6 @@
 --   fx_offline      footer: Open with FX offline (recovery mode)
 --   online_after    footer: Bring FX online after load
 --   new_tab         footer: Open in new tab
---   ignore_default  footer: New project ignoring default template
 --   fx_offline_supported  false on REAPER older than 7.74 (FX options disabled)
 --   online_note     footer: "Bringing FX online: n of m" while that runs, or nil
 local theme = require("realobby.ui.theme")
@@ -171,8 +170,17 @@ local function top_bar(ctx, state, x, y, w, appearing)
   theme.push_font(ctx, "brand", bsize)
   local lead_w, bh = ImGui.CalcTextSize(ctx, lead)
   theme.pop_font(ctx)
-  text_at(dl, theme.fonts.brand, bsize, bx, cy - bh / 2, c.ink, lead)
-  text_at(dl, theme.fonts.brand, bsize, bx + lead_w, cy - bh / 2, c.teal, "Lobby")
+  local icon_size = 30
+  local brand_width = icon_size + 8 + text_w(ctx, "brand", bsize, shell.TITLE)
+  ImGui.SetCursorScreenPos(ctx, bx, cy - 18)
+  ImGui.PushStyleColor(ctx, ImGui.Col_Button, 0)
+  if ImGui.Button(ctx, "##About BLV ReaLobby", brand_width + 4, 36) then state.dialog = "about" end
+  ImGui.PopStyleColor(ctx)
+  if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "About BLV ReaLobby") end
+  ImGui.DrawList_AddImage(dl, theme.icon, bx, cy - icon_size / 2, bx + icon_size, cy + icon_size / 2)
+  local tx = bx + icon_size + 8
+  text_at(dl, theme.fonts.brand, bsize, tx, cy - bh / 2, c.ink, lead)
+  text_at(dl, theme.fonts.brand, bsize, tx + lead_w, cy - bh / 2, c.teal, "Lobby")
 
   -- Right side, laid out from the right edge.
   local label = "+ New from template"
@@ -185,24 +193,30 @@ local function top_bar(ctx, state, x, y, w, appearing)
   local btn_x = right - btn_w
   local set_label = "Settings"
   local set_w = text_w(ctx, "ui_bold", theme.sizes.button, set_label) + 24
-  local set_x = btn_x - L.gap / 2 - set_w
+  local blank_label = "Blank project"
+  local blank_x = btn_x - L.gap / 2 - primary_button_width(ctx, blank_label)
+  local set_x = blank_x - L.gap / 2 - set_w
   local safe_w, open_w = kbd_width(ctx, "⇧", "safe"), kbd_width(ctx, "", "open")
   local safe_x = set_x - L.gap - safe_w
   local open_x = safe_x - L.gap / 2 - open_w
-  kbd(ctx, dl, open_x, cy, "", "open")
-  kbd(ctx, dl, safe_x, cy, "⇧", "safe")
+  local hints = open_x - (bx + L.brand_w) > 300
+  if hints then
+    kbd(ctx, dl, open_x, cy, "", "open")
+    kbd(ctx, dl, safe_x, cy, "⇧", "safe")
+  end
 
   -- Search field between the brand and the hints.
   local mx = bx + L.brand_w
   magnifier(dl, mx, cy, c.group)
   local qx = mx + 16 + L.gap
-  local qw = math.max(80, open_x - L.gap - qx)
+  local qw = math.max(80, (hints and open_x or set_x) - L.gap - qx)
   theme.push_font(ctx, "ui", theme.sizes.query)
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 2, 4)
   local fh = ImGui.GetFrameHeight(ctx)
   ImGui.SetCursorScreenPos(ctx, qx, cy - fh / 2)
-  ImGui.SetNextItemWidth(ctx, qw)
-  if appearing then ImGui.SetKeyboardFocusHere(ctx) end
+  local clear_w = 26
+  ImGui.SetNextItemWidth(ctx, qw - ((state.query or "") ~= "" and clear_w or 0))
+  if appearing or state.focus_search then ImGui.SetKeyboardFocusHere(ctx); state.focus_search = false end
   -- Typing always searches: while the field is not being edited (after a
   -- click on a row, or Enter), typed characters and Backspace go into the
   -- query. The field is not refocused, so its text is never selected and
@@ -236,12 +250,23 @@ local function top_bar(ctx, state, x, y, w, appearing)
     ImGui.SetTooltip(ctx, shell.FILTER_HELP)
   end
 
+  if (state.query or "") ~= "" then
+    ImGui.SetCursorScreenPos(ctx, qx + qw - clear_w, cy - 12)
+    if ImGui.Button(ctx, "×##Clear search", clear_w - 2, 24) then
+      state.query, state.focus_search = "", true
+    end
+    if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Clear search") end
+  end
+
   -- Button.
   theme.push_font(ctx, "ui_bold", theme.sizes.button)
   local bh = ImGui.GetTextLineHeight(ctx) + 14
   theme.pop_font(ctx)
   ImGui.SetCursorScreenPos(ctx, btn_x, cy - bh / 2)
   if primary_button(ctx, label) then state.dialog = "new_from_template" end
+  ImGui.SetCursorScreenPos(ctx, blank_x, cy - bh / 2)
+  if secondary_button(ctx, blank_label) then state.blank_project() end
+  if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Open an untitled tab without a template.") end
   ImGui.SetCursorScreenPos(ctx, set_x, cy - bh / 2)
   if secondary_button(ctx, set_label) then state.dialog = "settings" end
   ImGui.SetCursorScreenPos(ctx, close_x, cy - bh / 2)
@@ -252,11 +277,16 @@ end
 
 -- Columns ---------------------------------------------------------------------
 
-local function pane(ctx, id, fn, state, x, y, w, h, pad_x, pad_y)
+local function pane(ctx, id, fn, state, x, y, w, h, pad_x, pad_y, window_flags)
   ImGui.SetCursorScreenPos(ctx, x, y)
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, pad_x, pad_y)
   local flags = ImGui.ChildFlags_AlwaysUseWindowPadding
-  local visible = ImGui.BeginChild(ctx, id, w, h, flags, ImGui.WindowFlags_NoBackground)
+  if window_flags then
+    -- ImGui normally measures content from the previous frame. Pin these
+    -- dimensions so narrowing the sidebar cannot leave the old scroll range.
+    ImGui.SetNextWindowContentSize(ctx, math.max(1, w - 2 * pad_x), math.max(1, h - 2 * pad_y))
+  end
+  local visible = ImGui.BeginChild(ctx, id, w, h, flags, ImGui.WindowFlags_NoBackground | (window_flags or 0))
   ImGui.PopStyleVar(ctx)
   if visible then
     if fn then fn(ctx, state, w - 2 * pad_x, h - 2 * pad_y) end
@@ -267,9 +297,11 @@ end
 local function body(ctx, state, x, y, w, h)
   local L, c = theme.layout, theme.colors
   local dl = ImGui.GetWindowDrawList(ctx)
-  local sx = x + L.sidebar_w
+  local sidebar_width = L.sidebar_w + (state.wide_sidebar and 80 or 0)
+  local sx = x + sidebar_width
   local dx = x + w - L.details_w
-  pane(ctx, "##sidebar", shell.panes.sidebar, state, x, y, L.sidebar_w, h, 10, 12)
+  pane(ctx, "##sidebar", shell.panes.sidebar, state, x, y, sidebar_width, h, 10, 12,
+    ImGui.WindowFlags_NoScrollbar | ImGui.WindowFlags_NoScrollWithMouse)
   pane(ctx, "##table", shell.panes.table, state, sx, y, dx - sx, h, 0, 0)
   pane(ctx, "##details", shell.panes.details, state, dx, y, L.details_w, h, 16, 16)
   ImGui.DrawList_AddLine(dl, sx - 0.5, y, sx - 0.5, y + h, c.line, 1)
@@ -335,9 +367,6 @@ local function footer(ctx, state, x, y, w)
   ch, v = checkbox(ctx, "Open in new tab", state.new_tab)
   if ch then state.new_tab = v end
   if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, NEW_TAB_TIP) end
-  ImGui.SameLine(ctx, 0, 18)
-  ch, v = checkbox(ctx, "New project ignoring default template", state.ignore_default)
-  if ch then state.ignore_default = v end
   -- A narrow window has no room for the right-hand line beside the checkboxes.
   local used = ImGui.GetItemRectMax(ctx)
   local note = state.online_note

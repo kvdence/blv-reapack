@@ -208,8 +208,12 @@ function M.new(opts)
       info = empty_info()
     elseif not info then
       info = read(path)
-      if type(info) ~= "table" then info = empty_info() end
-      cache[ck] = info
+      if type(info) == "table" then
+        cache[ck] = info
+      else
+        info = empty_info()
+        info.unreadable = true
+      end
     end
     files[path].info = info
     if not shown then

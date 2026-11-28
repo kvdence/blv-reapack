@@ -65,6 +65,11 @@ local function dirname(path)
   return d or ""
 end
 
+function M.no_artist(song)
+  return not song.cloud_only and song.info ~= nil and not song.info.unreadable
+      and not (song.display_author or ""):find("%S")
+end
+
 local function in_view(s, view)
   local group = view and view.group or "all"
   if group == "hidden" then return (s.hidden or s.archived) and true or false end
@@ -72,6 +77,7 @@ local function in_view(s, view)
   if group == "pinned" then return s.pinned and true or false end
   if group == "recent" then return (s.recent or s.opened) and true or false end
   if group == "status" then return s.status == (view and view.value) end
+  if group == "no_artist" then return M.no_artist(s) end
   if group == "artist" then
     return fold(s.display_author) == fold(view and view.value)
   end

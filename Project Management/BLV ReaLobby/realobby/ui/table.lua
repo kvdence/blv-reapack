@@ -22,11 +22,11 @@ local MENU = "##rowmenu"
 local SONG_COLUMNS = {
   { id = "title", label = "Song", font = "ui_bold" },
   { id = "author", label = "Artist", font = "ui", share = 0.32 },
-  { id = "status", label = "Status", width = 104 },
-  { id = "opened", label = "Opened", width = 86, mono = true },
-  { id = "saved", label = "Saved", width = 76, mono = true },
-  { id = "bpm", label = "BPM", width = 64, mono = true },
-  { id = "versions", label = "Ver.", width = 56, mono = true },
+  { id = "status", label = "Status", min_width = 400, width = 104 },
+  { id = "opened", label = "Opened", min_width = 545, width = 86, mono = true },
+  { id = "saved", label = "Saved", min_width = 625, width = 76, mono = true },
+  { id = "bpm", label = "BPM", min_width = 465, width = 64, mono = true },
+  { id = "versions", label = "Ver.", min_width = 680, width = 56, mono = true },
 }
 
 local TEMPLATE_COLUMNS = {
@@ -82,7 +82,7 @@ local function header(ctx, dl, state, cols, pos, x, y, w, sortable)
     local color = sorted and c.teal or c.group
     draw.text_fit(ctx, dl, "ui_bold", size, cx + T.pad_x, ty, color, label, cw - 2 * T.pad_x)
     if sorted then
-      draw.sort_arrow(dl, cx + T.pad_x + lw + 5, y + T.header_h / 2, color, state.sort.descending)
+      draw.sort_order(dl, cx + T.pad_x + lw + 5, y + T.header_h / 2, color, state.sort.descending)
     end
   end
   ImGui.DrawList_AddLine(dl, x, y + T.header_h - 0.5, x + w, y + T.header_h - 0.5, c.line, 1)
@@ -127,7 +127,11 @@ local function draw_row(ctx, dl, state, cols, pos, r, x, y, w, selected, hovered
           tw = cw - lw - 8
         end
       end
-      draw.text_fit(ctx, dl, font, size, cx, cy - th / 2, color, s, tw)
+      local fitted = draw.fit(ctx, font, size, s, tw)
+      draw.text(dl, font, size, cx, cy - th / 2, col.id == "title" and c.ink or color, fitted)
+      if hovered and fitted ~= s and ImGui.IsMouseHoveringRect(ctx, cx, y, cx + cw, y + h) then
+        ImGui.SetTooltip(ctx, s)
+      end
     end
   end
 end
@@ -163,7 +167,7 @@ end
 
 local function keys(ctx, state, list, templates)
   local ImGui = theme.ImGui
-  if state.dialog then return end
+  if state.dialog or state.close_requested then return end
   if not ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_RootAndChildWindows) then return end
   if ImGui.IsKeyPressed(ctx, ImGui.Key_DownArrow) then
     state.selected_key = rows_mod.move(list, state.selected_key, 1)
@@ -186,10 +190,17 @@ function M.draw(ctx, state, list, w, h)
   local x, y = ImGui.GetCursorScreenPos(ctx)
   if not w or not h then w, h = ImGui.GetContentRegionAvail(ctx) end
   local templates = state.view and state.view.group == "templates"
-  local cols = templates and TEMPLATE_COLUMNS or SONG_COLUMNS
   -- Leave room for the rows' scrollbar so the header lines up with the cells.
   local scrolls = #list * T.row_h > h - T.header_h
-  local pos = layout(cols, scrolls and (w - ImGui.GetStyleVar(ctx, ImGui.StyleVar_ScrollbarSize)) or w)
+  local available = scrolls and (w - ImGui.GetStyleVar(ctx, ImGui.StyleVar_ScrollbarSize)) or w
+  local cols = TEMPLATE_COLUMNS
+  if not templates then
+    cols = {}
+    for _, col in ipairs(SONG_COLUMNS) do
+      if available >= (col.min_width or 0) then cols[#cols + 1] = col end
+    end
+  end
+  local pos = layout(cols, available)
   local now = os.time()
 
   keys(ctx, state, list, templates)
